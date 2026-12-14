@@ -1,0 +1,1543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!--
+  SECURITY: Content-Security-Policy.
+  - Only the ONE inline script at the bottom of this file may run (pinned by its sha256 hash).
+    If you EDIT that script, recompute the hash and replace the value below. Use this command (it takes the LAST
+    script block in the file, so it is not confused by this comment):
+      python3 -c "import hashlib,base64;t=open('ticketingtool.html',encoding='utf-8').read();s=t[t.rfind('<scr'+'ipt>')+8:t.rfind('</scr'+'ipt>')];print(base64.b64encode(hashlib.sha256(s.encode()).digest()).decode())"
+  - Inline event handlers (onclick=...) stay blocked, so even if an XSS payload slips into the page it cannot execute.
+  - connect-src must list your API origin. Change it together with api-base-url below.
+  - In production also send these as real HTTP headers from your server, plus
+    frame-ancestors 'none' (clickjacking), which browsers ignore inside a meta tag.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;self&#x27;; script-src &#x27;self&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; img-src &#x27;self&#x27; data:; connect-src &#x27;self&#x27; http://127.0.0.1:8000 http://localhost:8000; font-src &#x27;self&#x27;; object-src &#x27;none&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;; frame-src &#x27;none&#x27;; worker-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<!-- API location. Not a secret. Leave empty ("") when the backend serves this page from the same origin. Use https:// in production. -->
+<meta name="api-base-url" content="http://127.0.0.1:8000">
+<title>Innovatiview - Helpdesk</title>
+<style>
+  :root {
+    --primary:#2563eb; --primary-dark:#1d4ed8; --primary-rgb:37,99,235;
+    --success:#16a34a; --warning:#f59e0b; --danger:#dc2626;
+    --gray:#64748b; --purple:#7c3aed;
+    --bg-body:#f1f5f9; --bg-card:#fff; --bg-topbar:#fff; --bg-subtle:#f8fafc; --bg-hover:#f8fafc;
+    --text-main:#1e293b; --text-sub:#475569; --text-muted:#94a3b8; --border-color:#e2e8f0;
+    --shadow-sm:0 1px 3px rgba(0,0,0,.06); --shadow-md:0 4px 12px rgba(0,0,0,.08); --shadow-lg:0 10px 30px rgba(0,0,0,.12);
+  }
+  body.dark { --bg-body:#0f172a; --bg-card:#1e293b; --bg-topbar:#1e293b; --bg-subtle:#0f172a; --bg-hover:#334155; --text-main:#f1f5f9; --text-sub:#cbd5e1; --text-muted:#94a3b8; --border-color:#334155; --shadow-sm:0 1px 3px rgba(0,0,0,.4); --shadow-md:0 4px 12px rgba(0,0,0,.5); --shadow-lg:0 10px 30px rgba(0,0,0,.6); }
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,sans-serif; }
+  body { background:var(--bg-body); color:var(--text-main); min-height:100vh; transition:background .3s ease,color .3s ease; }
+  .hidden { display:none !important; }
+  .flex { display:flex; } .between { justify-content:space-between; } .center { align-items:center; }
+  button { cursor:pointer; border:none; font-size:14px; transition:all .25s ease; }
+  button:hover { opacity:.9; }
+  .btn-primary { background:linear-gradient(135deg,var(--primary),var(--primary-dark)); color:#fff; padding:10px 22px; border-radius:8px; font-weight:600; box-shadow:0 4px 12px rgba(var(--primary-rgb),.3); }
+  .btn-primary:hover { transform:translateY(-2px); box-shadow:0 6px 16px rgba(var(--primary-rgb),.4); }
+  .btn-outline { background:var(--bg-card); color:var(--primary); border:1.5px solid var(--primary); padding:8px 18px; border-radius:8px; font-weight:600; }
+  .btn-outline:hover { background:rgba(var(--primary-rgb),.08); }
+  .btn-danger { background:var(--danger); color:#fff; padding:8px 18px; border-radius:8px; font-weight:600; }
+  .btn-danger:hover { background:#b91c1c; }
+  .btn-success { background:var(--success); color:#fff; padding:8px 18px; border-radius:8px; font-weight:600; }
+  .btn-success:hover { background:#15803d; }
+  .btn-sm { padding:6px 12px; font-size:12px; border-radius:6px; }
+  input, select, textarea { width:100%; padding:11px 14px; border:1.5px solid var(--border-color); border-radius:8px; font-size:14px; outline:none; transition:all .2s; background:var(--bg-card); color:var(--text-main); }
+  input:focus, select:focus, textarea:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(var(--primary-rgb),.1); }
+  .theme-toggle { width:40px; height:40px; border-radius:50%; background:var(--bg-subtle); color:var(--text-main); display:flex; align-items:center; justify-content:center; font-size:18px; transition:all .3s ease; border:1.5px solid var(--border-color); }
+  .theme-toggle:hover { background:var(--bg-hover); transform:rotate(20deg) scale(1.1); }
+
+  /* --- LOGIN PAGE & WATERMARK --- */
+  #loginPage { min-height:100vh; display:flex; align-items:stretch; justify-content:space-between; background:linear-gradient(135deg,var(--primary) 0%,var(--purple) 100%); position:relative; overflow:hidden; }
+  #loginPage::after {
+    content:''; position:absolute; top:50%; right:5%; transform:translateY(-50%); width:600px; height:600px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%23ffffff'/><text x='32' y='44' font-size='36' font-family='Segoe UI' font-weight='900' fill='%232563eb' text-anchor='middle'>I</text></svg>");
+    background-size:contain; background-repeat:no-repeat; opacity:.05; pointer-events:none; z-index:0;
+  }
+  .login-brand-panel { flex:1; display:flex; flex-direction:column; justify-content:center; padding:64px 72px; color:#fff; position:relative; z-index:1; max-width:720px; }
+  .login-brand-kicker { font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; opacity:.8; margin-bottom:14px; }
+  .login-brand-title { font-size:clamp(32px,5vw,52px); font-weight:900; letter-spacing:-1px; line-height:1.1; margin-bottom:12px; display:flex; align-items:center; gap:14px; }
+  .login-brand-company { font-size:16px; font-weight:700; opacity:.95; margin-bottom:18px; }
+  .login-brand-tagline { font-size:16px; line-height:1.6; max-width:480px; opacity:.9; }
+  .login-right { display:flex; align-items:center; justify-content:flex-end; padding:40px 56px 40px 24px; position:relative; z-index:1; flex-shrink:0; }
+  .login-box { background:var(--bg-card); padding:45px 40px; border-radius:16px; width:440px; max-width:100%; box-shadow:0 25px 60px rgba(0,0,0,.3); position:relative; z-index:2; animation:slideUp .5s ease; }
+  .brand-logo-img { width:42px; height:42px; object-fit:contain; border-radius:8px; background:#fff; }
+  .topbar .brand-logo-img { width:32px; height:32px; }
+  .login-brand-title .brand-logo-img { width:56px; height:56px; }
+    .auth-header .brand-logo-img.login-logo { width:230px; height:auto; max-width:100%; max-height:110px; object-fit:contain; background:transparent; border-radius:0; }
+  .topbar-brand { display:flex; align-items:center; gap:10px; }
+  @keyframes slideUp { from { opacity:0; transform:translateY(30px); } to { opacity:1; transform:translateY(0); } }
+  .login-box .form-group { margin-bottom:18px; }
+  .login-box label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-sub); }
+  .auth-header { display:flex; flex-direction:column; align-items:center; gap:14px; margin-bottom:24px; }
+  .auth-header h1 { color:var(--primary); font-size:26px; font-weight:800; margin:0; }
+  .auth-header .subtitle { color:var(--gray); font-size:13px; margin:0; }
+  .forgot-link { text-align:right; margin-top:-8px; margin-bottom:14px; }
+  .forgot-link button { background:none; color:var(--primary); font-size:13px; font-weight:700; padding:4px 8px; border-radius:4px; }
+  .pw-wrap { position:relative; }
+  .pw-wrap input { padding-right:44px; }
+  .pw-toggle { position:absolute; right:8px; top:50%; transform:translateY(-50%); background:transparent; border:none; cursor:pointer; font-size:16px; padding:6px; color:var(--gray); }
+
+  /* --- NAVIGATION BAR --- */
+  .topbar { background:var(--bg-topbar); padding:16px 32px; display:flex; justify-content:space-between; align-items:center; box-shadow:var(--shadow-sm); transition:background .3s ease; }
+  .topbar h2 { font-size:18px; color:var(--primary); font-weight:700; }
+  .topbar .user-info { display:flex; align-items:center; gap:15px; font-size:14px; color:var(--text-main); }
+  .avatar { width:38px; height:38px; border-radius:50%; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; box-shadow:0 4px 10px rgba(37,99,235,.3); }
+  .admin-menu-bar { background:var(--bg-topbar); padding:10px 16px; display:flex; flex-wrap:wrap; gap:6px; box-shadow:var(--shadow-sm); border-bottom:1px solid var(--border-color); transition:background .3s ease; }
+  .admin-menu-bar .menu-item { padding:8px 14px; background:transparent; font-size:13px; font-weight:600; color:var(--gray); border-radius:8px; display:flex; align-items:center; gap:6px; transition:all .2s ease; white-space:nowrap; }
+  .admin-menu-bar .menu-item:hover { background:var(--bg-hover); color:var(--primary); }
+  .admin-menu-bar .menu-item.active { background:rgba(var(--primary-rgb),.1); color:var(--primary); box-shadow:inset 0 0 0 1px rgba(var(--primary-rgb),.2); }
+
+  .container { max-width:1300px; margin:30px auto; padding:0 20px; animation:fadeIn .4s ease; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+  .section-title { font-size:22px; margin-bottom:5px; font-weight:700; color:var(--text-main); }
+  .section-sub { color:var(--gray); font-size:13px; margin-bottom:20px; }
+
+  .asset-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:20px; }
+  .asset-card { background:var(--bg-card); padding:26px 20px; border-radius:14px; border:2px solid transparent; cursor:pointer; text-align:center; box-shadow:var(--shadow-sm); transition:all .3s cubic-bezier(.4,0,.2,1); position:relative; overflow:hidden; }
+  .asset-card::before { content:''; position:absolute; top:0; left:0; right:0; height:4px; background:linear-gradient(90deg,var(--primary),var(--purple)); transform:scaleX(0); transition:transform .3s ease; }
+  .asset-card:hover { border-color:var(--primary); transform:translateY(-6px); box-shadow:0 15px 35px rgba(37,99,235,.15); }
+  .asset-card:hover::before { transform:scaleX(1); }
+  .asset-card .icon { font-size:46px; margin-bottom:14px; transition:transform .3s ease; }
+  .asset-card:hover .icon { transform:scale(1.15) rotate(-5deg); }
+  .asset-card .name { font-weight:600; font-size:15px; margin-bottom:4px; color:var(--text-main); }
+  .asset-card .uid { display:inline-block; background:#dbeafe; color:var(--primary); padding:4px 12px; border-radius:20px; font-size:11px; font-weight:700; margin-top:10px; letter-spacing:.5px; }
+  body.dark .asset-card .uid { background:rgba(37,99,235,.2); }
+
+  /* Issue-type cards (5 types) */
+  .issue-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; max-width:1000px; margin:0 auto; }
+  .issue-card { background:var(--bg-card); padding:28px 18px; border-radius:14px; text-align:center; cursor:pointer; border:2px solid transparent; box-shadow:var(--shadow-sm); transition:all .3s ease; }
+  .issue-card:hover { border-color:var(--primary); transform:translateY(-4px); box-shadow:var(--shadow-lg); }
+  .issue-card .icon { font-size:44px; margin-bottom:12px; transition:transform .3s ease; display:inline-block; }
+  .issue-card:hover .icon { transform:scale(1.15); }
+  .issue-card h3 { font-size:16px; font-weight:700; color:var(--text-main); margin-bottom:6px; }
+  .issue-card .issue-desc { font-size:11px; color:var(--gray); font-weight:500; line-height:1.4; margin-top:8px; }
+  @media (min-width:720px) { .issue-grid { grid-template-columns:repeat(3,1fr); } }
+  @media (min-width:1000px) { .issue-grid { grid-template-columns:repeat(5,1fr); } }
+  @media (max-width:520px) { .issue-grid { grid-template-columns:1fr; gap:12px; } }
+
+  .form-card { background:var(--bg-card); padding:32px; border-radius:14px; box-shadow:var(--shadow-md); max-width:720px; margin:0 auto; }
+  .form-group { margin-bottom:18px; }
+  .form-group label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-sub); }
+  .form-row { display:grid; grid-template-columns:1fr 1fr; gap:15px; }
+
+  .table-card { background:var(--bg-card); border-radius:14px; overflow:hidden; box-shadow:var(--shadow-md); }
+  table { width:100%; border-collapse:collapse; }
+  th { background:var(--bg-subtle); padding:14px; text-align:left; font-size:12px; text-transform:uppercase; color:var(--gray); border-bottom:1px solid var(--border-color); font-weight:700; letter-spacing:.5px; }
+  td { padding:14px; border-bottom:1px solid var(--border-color); font-size:14px; color:var(--text-main); }
+  tr { transition:background .15s; }
+  tr:hover { background:var(--bg-hover); }
+
+  .badge { padding:5px 12px; border-radius:20px; font-size:11px; font-weight:700; text-transform:uppercase; display:inline-block; letter-spacing:.3px; }
+  .badge-open { background:#dcfce7; color:var(--success); }
+  .badge-progress { background:#fef3c7; color:#b45309; }
+  .badge-closed { background:#fee2e2; color:var(--danger); }
+  .badge-high { background:#fee2e2; color:var(--danger); }
+  .badge-medium { background:#fef3c7; color:#b45309; }
+  .badge-low { background:#dbeafe; color:var(--primary); }
+  .badge-pending { background:#f1f5f9; color:var(--gray); }
+  body.dark .badge-open { background:rgba(22,163,74,.2); }
+  body.dark .badge-progress { background:rgba(245,158,11,.2); }
+  body.dark .badge-closed { background:rgba(220,38,38,.2); }
+  body.dark .badge-high { background:rgba(220,38,38,.2); }
+  body.dark .badge-medium { background:rgba(245,158,11,.2); }
+  body.dark .badge-low { background:rgba(37,99,235,.2); }
+  body.dark .badge-pending { background:rgba(100,116,139,.2); }
+
+  .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:20px; margin-bottom:30px; }
+  .stat-card { background:var(--bg-card); padding:24px; border-radius:14px; box-shadow:var(--shadow-sm); border-left:5px solid var(--primary); cursor:pointer; transition:all .3s; position:relative; overflow:hidden; }
+  .stat-card:hover { transform:translateY(-5px); box-shadow:0 15px 35px rgba(0,0,0,.1); }
+  .stat-card.green { border-color:var(--success); }
+  .stat-card.orange { border-color:var(--warning); }
+  .stat-card.red { border-color:var(--danger); }
+  .stat-card .label { font-size:12px; text-transform:uppercase; color:var(--gray); font-weight:700; letter-spacing:.5px; }
+  .stat-card .value { font-size:38px; font-weight:800; margin-top:8px; transition:color .3s; color:var(--text-main); }
+  .stat-card:hover .value { color:var(--primary); }
+  .stat-card.green:hover .value { color:var(--success); }
+  .stat-card.orange:hover .value { color:var(--warning); }
+  .stat-card.red:hover .value { color:var(--danger); }
+
+  .chart-card { background:var(--bg-card); padding:26px; border-radius:14px; box-shadow:var(--shadow-md); margin-bottom:25px; position:relative; overflow:hidden; }
+  .chart-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px; flex-wrap:wrap; gap:15px; }
+  .chart-header-left h3 { font-size:16px; font-weight:700; margin-bottom:4px; color:var(--text-main); }
+  .chart-header-left .chart-sub { font-size:12px; color:var(--gray); }
+  .chart-type-selector, .period-toggle { display:inline-flex; background:var(--bg-subtle); border-radius:10px; padding:4px; gap:2px; }
+  .chart-type-selector button, .period-toggle button { padding:8px 14px; background:transparent; border-radius:8px; font-size:12px; font-weight:700; color:var(--gray); }
+  .chart-type-selector button.active, .period-toggle button.active { background:var(--bg-card); color:var(--primary); box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  .chart-controls-row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .chart-wrapper { background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:12px; padding:20px 15px 10px; position:relative; min-height:380px; }
+
+  .podium-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:20px; margin-bottom:25px; }
+  .podium-card { background:var(--bg-card); border-radius:16px; padding:28px 24px; text-align:center; box-shadow:var(--shadow-md); border-top:5px solid; }
+  .podium-card.rank-1 { border-color:#fbbf24; background:linear-gradient(180deg,#fffbeb 0%,var(--bg-card) 60%); }
+  .podium-card.rank-2 { border-color:#94a3b8; background:linear-gradient(180deg,#f8fafc 0%,var(--bg-card) 60%); }
+  .podium-card.rank-3 { border-color:#f97316; background:linear-gradient(180deg,#fff7ed 0%,var(--bg-card) 60%); }
+  body.dark .podium-card.rank-1 { background:linear-gradient(180deg,rgba(251,191,36,.15) 0%,var(--bg-card) 60%); }
+  body.dark .podium-card.rank-2 { background:linear-gradient(180deg,rgba(148,163,184,.15) 0%,var(--bg-card) 60%); }
+  body.dark .podium-card.rank-3 { background:linear-gradient(180deg,rgba(249,115,22,.15) 0%,var(--bg-card) 60%); }
+  .podium-card .medal { font-size:52px; margin-bottom:12px; display:inline-block; }
+  .podium-card .avatar-lg { width:64px; height:64px; border-radius:50%; background:linear-gradient(135deg,var(--primary),var(--purple)); color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:800; margin:0 auto 12px; }
+  .podium-card.rank-1 .avatar-lg { background:linear-gradient(135deg,#fbbf24,#f59e0b); }
+  .podium-card.rank-2 .avatar-lg { background:linear-gradient(135deg,#94a3b8,#64748b); }
+  .podium-card.rank-3 .avatar-lg { background:linear-gradient(135deg,#fb923c,#ea580c); }
+  .podium-card .name { font-size:17px; font-weight:800; margin-bottom:4px; }
+  .podium-card .role { font-size:12px; color:var(--gray); font-weight:600; margin-bottom:14px; }
+  .podium-card .count-badge { display:inline-block; background:var(--bg-subtle); color:var(--primary); padding:8px 18px; border-radius:24px; font-size:15px; font-weight:800; }
+
+  .closer-row { display:flex; align-items:center; gap:16px; padding:16px 20px; background:var(--bg-card); border-radius:12px; margin-bottom:10px; box-shadow:var(--shadow-sm); border-left:4px solid var(--primary); }
+  .closer-row.top-1 { border-left-color:#fbbf24; }
+  .closer-row.top-2 { border-left-color:#94a3b8; }
+  .closer-row.top-3 { border-left-color:#fb923c; }
+  .closer-rank { width:44px; height:44px; border-radius:50%; background:var(--bg-subtle); color:var(--gray); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:15px; }
+  .closer-row.top-1 .closer-rank { background:linear-gradient(135deg,#fbbf24,#f59e0b); color:#fff; }
+  .closer-row.top-2 .closer-rank { background:linear-gradient(135deg,#94a3b8,#64748b); color:#fff; }
+  .closer-row.top-3 .closer-rank { background:linear-gradient(135deg,#fb923c,#ea580c); color:#fff; }
+  .closer-avatar { width:44px; height:44px; border-radius:50%; background:linear-gradient(135deg,var(--primary),var(--purple)); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:16px; }
+  .closer-info { flex:1; }
+  .closer-name { font-weight:700; font-size:14px; }
+  .closer-meta { font-size:12px; color:var(--gray); margin-top:2px; }
+  .closer-bar { flex:1; max-width:280px; height:8px; background:var(--bg-subtle); border-radius:5px; overflow:hidden; }
+  .closer-bar-fill { height:100%; background:linear-gradient(90deg,var(--primary),var(--purple)); border-radius:5px; transition:width .8s; }
+  .closer-count { font-weight:800; font-size:16px; color:var(--primary); min-width:60px; text-align:right; }
+
+  .modal-overlay { position:fixed; inset:0; background:rgba(15,23,42,.6); display:flex; align-items:center; justify-content:center; z-index:1000; backdrop-filter:blur(4px); animation:fadeIn .2s ease; padding:20px; }
+  .modal { background:var(--bg-card); border-radius:16px; padding:32px; width:680px; max-width:100%; max-height:90vh; overflow-y:auto; box-shadow:0 25px 60px rgba(0,0,0,.3); animation:modalPop .3s cubic-bezier(.4,0,.2,1); color:var(--text-main); }
+  @keyframes modalPop { from { opacity:0; transform:scale(.92) translateY(20px); } to { opacity:1; transform:scale(1) translateY(0); } }
+  .modal h2 { margin-bottom:20px; font-size:20px; font-weight:700; }
+  .detail-row { display:flex; padding:11px 0; border-bottom:1px solid var(--border-color); font-size:14px; }
+  .detail-row .key { width:150px; color:var(--gray); font-weight:600; }
+  .detail-row .val { flex:1; color:var(--text-main); }
+
+  .asset-table-wrap { background:var(--bg-card); border-radius:14px; box-shadow:var(--shadow-md); overflow:hidden; }
+  .asset-table-wrap table { min-width:1200px; }
+  .asset-row-expanded td { background:var(--bg-subtle); }
+  .asset-history-list { padding:8px 4px; }
+  .asset-history-item { padding:8px 12px; background:var(--bg-card); border-radius:8px; margin-bottom:6px; font-size:12px; border-left:3px solid var(--primary); }
+  .asset-history-item.recover { border-left-color:var(--warning); }
+  .asset-history-meta { color:var(--gray); font-size:11px; margin-top:2px; }
+  .expand-btn { background:transparent; color:var(--primary); font-size:12px; font-weight:700; padding:4px 8px; border-radius:4px; }
+  .expand-btn:hover { background:rgba(var(--primary-rgb),.08); }
+
+  .custom-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  .custom-section { background:var(--bg-card); border:1px solid var(--border-color); border-radius:14px; padding:22px; }
+  .custom-section h4 { font-size:15px; font-weight:800; margin-bottom:6px; }
+  .toggle-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid var(--border-color); font-size:13px; font-weight:600; }
+  .toggle-row:last-child { border-bottom:none; }
+  .toggle-row input[type="checkbox"] { width:18px; height:18px; accent-color:var(--primary); }
+  .color-row { display:flex; align-items:center; gap:10px; }
+  .color-row input[type="color"] { width:52px; height:40px; padding:4px; cursor:pointer; }
+  .logo-preview-wrap { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:8px; }
+  .logo-preview-wrap img { width:64px; height:64px; object-fit:contain; border:1px solid var(--border-color); border-radius:10px; }
+  .custom-actions { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; margin-top:22px; }
+  @media (max-width:900px) { .custom-grid { grid-template-columns:1fr; } }
+
+  /* --- RESPONSIVE --- */
+  @media (max-width:1024px) {
+    #loginPage::after { width:400px; height:400px; right:-5%; }
+    .login-brand-panel { padding:40px 32px; } .login-right { padding:32px 28px; }
+    .container { padding:0 16px; margin:20px auto; }
+    .topbar { padding:14px 20px; } .admin-menu-bar { padding:6px 16px; }
+    .modal { padding:24px; }
+  }
+  @media (max-width:640px) {
+    #loginPage::after { width:300px; height:300px; right:-10%; opacity:.04; }
+    body { font-size:13px; }
+    .topbar { padding:12px 14px; }
+    .topbar .user-info { gap:8px; font-size:12px; }
+    .admin-menu-bar { padding:6px 10px; flex-wrap:nowrap; overflow-x:auto; }
+    .admin-menu-bar .menu-item { padding:12px 16px; font-size:12px; }
+    .container { padding:0 12px; margin:16px auto; }
+    .login-box { width:100%; max-width:380px; padding:32px 24px; }
+    #loginPage { flex-direction:column; }
+    .login-brand-panel { padding:36px 24px 8px; text-align:center; max-width:none; align-items:center; }
+    .login-right { justify-content:center; padding:16px 16px 40px; width:100%; }
+    .stats-grid { grid-template-columns:repeat(2,1fr); gap:10px; }
+    .stat-card { padding:14px 12px; } .stat-card .value { font-size:26px; }
+    .asset-grid { grid-template-columns:repeat(2,1fr); gap:10px; }
+    .form-row { grid-template-columns:1fr; gap:12px; }
+    .table-card { overflow-x:auto; } .table-card table { min-width:700px; }
+    .chart-card { padding:16px 12px; }
+    .chart-type-selector, .period-toggle { width:100%; }
+    .chart-type-selector button, .period-toggle button { flex:1; }
+    .modal-overlay { padding:12px; } .modal { padding:20px 16px; max-height:92vh; }
+    .add-user-actions { flex-direction:column-reverse; } .add-user-actions .btn-add { width:100%; }
+    .greet-box { width:100%; max-width:340px; padding:30px 22px; }
+    .toast { bottom:16px; right:12px; left:12px; padding:12px 18px; font-size:13px; text-align:center; }
+    .notif-panel { width:calc(100vw - 24px); right:12px; top:56px; }
+  }
+  @media (max-width:380px) {
+    .topbar .user-info > span:not(.themeIcon) { display:none; }
+    .stat-card .value { font-size:22px; } .asset-grid { grid-template-columns:1fr; }
+    .admin-menu-bar .menu-item { padding:10px 12px; font-size:11px; }
+  }
+
+  /* ===================== SHARED UTILITIES ===================== */
+  .app-header { position:sticky; top:0; z-index:100; }
+  .app-header .topbar { position:relative; }
+  button:disabled, button[aria-busy="true"] { opacity:.6; cursor:not-allowed; transform:none !important; }
+  :focus-visible { outline:3px solid rgba(var(--primary-rgb),.55); outline-offset:2px; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }
+  .req { color:var(--danger); }
+  .muted { color:var(--gray); }
+  .char-count { font-size:11px; color:var(--text-muted); text-align:right; margin-top:4px; }
+  .info-note { padding:12px 14px; border-radius:8px; font-size:12px; margin-bottom:16px; line-height:1.5; }
+  .info-note.blue { background:rgba(var(--primary-rgb),.08); color:var(--text-sub); border-left:3px solid var(--primary); }
+  .info-note.green { background:rgba(22,163,74,.1); color:var(--text-sub); border-left:3px solid var(--success); }
+  .info-note.red { background:rgba(220,38,38,.1); color:var(--text-sub); border-left:3px solid var(--danger); }
+  .user-info-banner { background:var(--bg-card); border-left:4px solid var(--primary); padding:14px 18px; border-radius:10px; box-shadow:var(--shadow-sm); margin-bottom:24px; font-size:14px; color:var(--text-sub); }
+  .form-hint-box { background:rgba(var(--primary-rgb),.08); border-left:3px solid var(--primary); padding:12px 14px; border-radius:8px; margin-bottom:18px; font-size:12px; color:var(--text-sub); }
+  .empty { text-align:center; padding:48px 20px; color:var(--gray); }
+  .empty .icon { font-size:42px; margin-bottom:10px; }
+  .empty h3 { color:var(--text-main); margin-bottom:6px; font-size:16px; }
+  .empty-cell { text-align:center; padding:32px !important; color:var(--gray); }
+  .error-text { color:var(--danger); }
+  .clickable-row { cursor:pointer; }
+
+  .life-badge { display:inline-block; padding:4px 10px; border-radius:20px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .life-badge.ok { background:rgba(22,163,74,.12); color:var(--success); }
+  .life-badge.warn { background:rgba(245,158,11,.15); color:#b45309; }
+  .life-badge.over { background:rgba(220,38,38,.12); color:var(--danger); }
+  .life-badge.done { background:rgba(100,116,139,.12); color:var(--gray); }
+
+  .eng-hero { display:flex; align-items:center; gap:20px; background:linear-gradient(135deg,var(--primary),var(--purple)); color:#fff; padding:24px; border-radius:16px; margin-bottom:24px; box-shadow:var(--shadow-md); }
+  .eng-hero-avatar { width:72px; height:72px; border-radius:50%; background:rgba(255,255,255,.2); display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:800; flex-shrink:0; }
+  .eng-name { font-size:22px; font-weight:800; }
+  .eng-role { font-size:13px; opacity:.9; margin-bottom:10px; }
+  .eng-meta-row { display:flex; gap:8px; flex-wrap:wrap; }
+  .eng-meta-pill { background:rgba(255,255,255,.18); padding:5px 12px; border-radius:20px; font-size:12px; font-weight:600; word-break:break-all; }
+  .eng-overdue-card { background:var(--bg-card); padding:20px; border-radius:14px; box-shadow:var(--shadow-sm); border-left:5px solid var(--danger); margin-bottom:20px; }
+  .eng-overdue-card h3 { font-size:18px; font-weight:800; }
+  .eng-overdue-card .sub { color:var(--gray); font-size:13px; margin-top:4px; }
+
+  .od-item, .log-item { display:flex; gap:14px; align-items:center; flex-wrap:wrap; background:var(--bg-card); padding:14px 18px; border-radius:12px; box-shadow:var(--shadow-sm); margin-bottom:10px; border-left:4px solid var(--primary); }
+  .od-item.over { border-left-color:var(--danger); }
+  .od-item.warn { border-left-color:var(--warning); }
+  .od-item .od-main, .log-item .log-main { flex:1; min-width:200px; }
+  .od-title, .log-title { font-weight:700; font-size:14px; }
+  .od-meta, .log-meta { font-size:12px; color:var(--gray); margin-top:3px; }
+  .log-item.clickable { cursor:pointer; }
+  .log-item.clickable:hover { background:var(--bg-hover); }
+  .admin-od-filters { display:flex; flex-wrap:wrap; align-items:center; gap:10px; background:var(--bg-card); padding:14px; border-radius:12px; box-shadow:var(--shadow-sm); margin-bottom:18px; }
+  .admin-od-filters label { font-size:12px; font-weight:700; color:var(--gray); }
+  .admin-od-filters select { width:auto; min-width:140px; padding:8px 10px; }
+
+  .bell-btn { position:relative; width:40px; height:40px; border-radius:50%; background:var(--bg-subtle); border:1.5px solid var(--border-color); font-size:17px; }
+  .bell-count { position:absolute; top:-4px; right:-4px; background:var(--danger); color:#fff; font-size:10px; font-weight:800; min-width:18px; height:18px; border-radius:9px; display:flex; align-items:center; justify-content:center; padding:0 4px; }
+  .notif-panel { position:absolute; top:68px; right:24px; width:360px; max-height:70vh; overflow:auto; background:var(--bg-card); border:1px solid var(--border-color); border-radius:14px; box-shadow:var(--shadow-lg); z-index:200; }
+  .notif-panel-header { display:flex; justify-content:space-between; align-items:center; padding:14px 16px; border-bottom:1px solid var(--border-color); position:sticky; top:0; background:var(--bg-card); }
+  .notif-panel-header h3 { font-size:14px; }
+  .mark-all-btn { background:none; color:var(--primary); font-size:12px; font-weight:700; }
+  .notif-item { display:block; width:100%; text-align:left; padding:12px 16px; border-bottom:1px solid var(--border-color); background:transparent; color:var(--text-main); }
+  .notif-item:hover { background:var(--bg-hover); }
+  .notif-item.unread { background:rgba(var(--primary-rgb),.06); }
+  .notif-item .n-title { font-weight:700; font-size:13px; }
+  .notif-item .n-meta { font-size:11px; color:var(--gray); margin-top:2px; }
+
+  .greet-overlay { position:fixed; inset:0; background:rgba(15,23,42,.6); display:flex; align-items:center; justify-content:center; z-index:1100; backdrop-filter:blur(4px); padding:20px; }
+  .greet-box { background:var(--bg-card); border-radius:18px; padding:40px 36px; width:420px; max-width:100%; text-align:center; box-shadow:var(--shadow-lg); animation:modalPop .3s ease; }
+  .greet-box .emoji { font-size:54px; margin-bottom:8px; }
+  .greet-box h2 { font-size:22px; margin-bottom:8px; }
+  .greet-box p { color:var(--text-sub); font-size:14px; margin-bottom:10px; }
+  .greet-box .ticket-id { display:inline-block; background:rgba(var(--primary-rgb),.1); color:var(--primary); font-weight:800; padding:8px 18px; border-radius:24px; margin:8px 0 12px; letter-spacing:.5px; word-break:break-all; }
+  .greet-box .thanks { font-size:13px; font-weight:600; color:var(--success); }
+
+  .add-user-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:12px; }
+  .btn-add { background:var(--success); color:#fff; padding:10px 22px; border-radius:8px; font-weight:700; }
+
+  .toast { position:fixed; bottom:24px; right:24px; background:#1e293b; color:#fff; padding:14px 22px; border-radius:10px; box-shadow:var(--shadow-lg); font-size:14px; z-index:2000; opacity:0; transform:translateY(20px); transition:all .3s; pointer-events:none; max-width:420px; }
+  .toast.show { opacity:1; transform:translateY(0); }
+  .toast.success { background:var(--success); }
+  .toast.error { background:var(--danger); }
+
+  .chart-wrapper svg { width:100%; height:auto; display:block; }
+  .chart-wrapper .chart-axis { fill:var(--text-muted); font-size:11px; }
+  .chart-wrapper .chart-grid { stroke:var(--border-color); stroke-width:1; }
+  .chart-legend { display:flex; gap:16px; justify-content:center; margin-top:8px; font-size:12px; font-weight:600; color:var(--text-sub); flex-wrap:wrap; }
+  .chart-legend span::before { content:''; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; background:var(--c); }
+
+  .asset-table-wrap, .table-card { overflow-x:auto; }
+  .asset-history-cell { padding:0 !important; }
+  .bulk-result { margin-top:12px; font-size:12px; max-height:200px; overflow:auto; }
+  @media (max-width:640px) { .eng-hero { flex-direction:column; text-align:center; padding:16px; gap:12px; } .eng-meta-row { justify-content:center; } .notif-panel { position:fixed; } }
+
+  /* ===================== RBAC / TEAM STYLES ===================== */
+  .team-badge { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:20px; font-size:11px; font-weight:800; letter-spacing:.3px; white-space:nowrap; }
+  .team-SOC { background:rgba(220,38,38,.12); color:#b91c1c; }
+  .team-NOC { background:rgba(14,165,233,.14); color:#0369a1; }
+  .team-Operations { background:rgba(124,58,237,.13); color:#6d28d9; }
+  .team-Inventory { background:rgba(22,163,74,.13); color:#15803d; }
+  .team-none { background:rgba(100,116,139,.12); color:var(--gray); }
+  body.dark .team-SOC { color:#fca5a5; } body.dark .team-NOC { color:#7dd3fc; } body.dark .team-Operations { color:#c4b5fd; } body.dark .team-Inventory { color:#86efac; }
+  .role-chip { display:inline-block; padding:3px 9px; border-radius:6px; font-size:11px; font-weight:700; background:var(--bg-subtle); color:var(--text-sub); border:1px solid var(--border-color); }
+  .badge-hold { background:#e0e7ff; color:#4338ca; }
+  .badge-resolved { background:#ccfbf1; color:#0f766e; }
+  .badge-escalated { background:#ffe4e6; color:#be123c; }
+  body.dark .badge-hold { background:rgba(99,102,241,.2); color:#a5b4fc; }
+  body.dark .badge-resolved { background:rgba(20,184,166,.2); color:#5eead4; }
+  body.dark .badge-escalated { background:rgba(244,63,94,.2); color:#fda4af; }
+
+  .view-pills { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+  .view-pills button { padding:7px 14px; border-radius:20px; background:var(--bg-card); border:1.5px solid var(--border-color); color:var(--text-sub); font-size:12px; font-weight:700; }
+  .view-pills button.active { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .view-pills .pill-count { display:inline-block; margin-left:6px; padding:0 7px; border-radius:10px; background:rgba(0,0,0,.08); font-size:11px; }
+  .view-pills button.active .pill-count { background:rgba(255,255,255,.25); }
+  .toolbar-row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }
+  .toolbar-row input[type="text"] { flex:1; min-width:220px; padding:9px 12px; }
+  .toolbar-row select { width:auto; min-width:150px; padding:9px 10px; }
+  .stats-grid.six { grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); }
+  .stat-card .sub { font-size:12px; color:var(--gray); margin-top:4px; font-weight:600; }
+
+  .modal.xwide { width:1100px; }
+  .td-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:18px; flex-wrap:wrap; }
+  .td-head h2 { margin:0; font-size:19px; }
+  .td-head .td-sub { color:var(--gray); font-size:12px; margin-top:4px; }
+  .td-badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .td-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px 18px; background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .td-grid .k { font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--gray); font-weight:700; }
+  .td-grid .v { font-size:14px; margin-top:3px; word-break:break-word; }
+  .td-desc { white-space:pre-wrap; background:var(--bg-card); border:1px solid var(--border-color); border-radius:10px; padding:12px 14px; font-size:14px; margin-bottom:16px; }
+  .resolution-box { background:rgba(20,184,166,.08); border-left:4px solid #14b8a6; border-radius:10px; padding:12px 14px; margin-bottom:16px; font-size:14px; }
+  .resolution-box .k { font-size:11px; font-weight:800; color:#0f766e; text-transform:uppercase; margin-bottom:4px; }
+  .td-actions { display:flex; flex-wrap:wrap; gap:8px; padding:14px; border:1.5px dashed var(--border-color); border-radius:12px; margin-bottom:16px; }
+  .td-actions .muted { font-size:12px; }
+  .btn-warn { background:var(--warning); color:#fff; padding:8px 16px; border-radius:8px; font-weight:700; }
+  .btn-ghost { background:var(--bg-subtle); color:var(--text-main); border:1.5px solid var(--border-color); padding:8px 16px; border-radius:8px; font-weight:700; }
+  .action-form { background:var(--bg-card); border:2px solid rgba(var(--primary-rgb),.35); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .action-form h4 { font-size:14px; margin-bottom:12px; }
+  .action-form .af-buttons { display:flex; gap:8px; justify-content:flex-end; margin-top:6px; }
+  .sub-tabs { display:flex; gap:4px; border-bottom:2px solid var(--border-color); margin-bottom:12px; }
+  .sub-tabs button { background:none; padding:10px 14px; font-weight:700; font-size:13px; color:var(--gray); border-bottom:3px solid transparent; margin-bottom:-2px; }
+  .sub-tabs button.active { color:var(--primary); border-bottom-color:var(--primary); }
+  .timeline { position:relative; padding-left:22px; }
+  .timeline::before { content:''; position:absolute; left:7px; top:4px; bottom:4px; width:2px; background:var(--border-color); }
+  .tl-item { position:relative; margin-bottom:14px; }
+  .tl-item::before { content:''; position:absolute; left:-20px; top:4px; width:12px; height:12px; border-radius:50%; background:var(--primary); border:2px solid var(--bg-card); }
+  .tl-item.escalation::before { background:var(--danger); }
+  .tl-item.assignment::before { background:var(--purple); }
+  .tl-item.resolution::before { background:#14b8a6; }
+  .tl-title { font-size:13px; font-weight:700; }
+  .tl-meta { font-size:11px; color:var(--gray); margin-top:2px; }
+  .tl-body { font-size:13px; margin-top:4px; white-space:pre-wrap; color:var(--text-sub); }
+  .hist-table td, .hist-table th { font-size:12px; padding:9px 10px; }
+
+  .bar-list .bl-row { display:flex; align-items:center; gap:12px; margin-bottom:9px; font-size:13px; }
+  .bar-list .bl-label { width:190px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar-list .bl-bar { flex:1; height:10px; background:var(--bg-subtle); border-radius:5px; overflow:hidden; }
+  .bar-list .bl-fill { height:100%; border-radius:5px; background:linear-gradient(90deg,var(--primary),var(--purple)); }
+  .bar-list .bl-val { width:60px; text-align:right; font-weight:800; }
+  .ana-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px; }
+  .ana-card { background:var(--bg-card); border-radius:14px; padding:20px; box-shadow:var(--shadow-sm); }
+  .ana-card h4 { font-size:15px; font-weight:800; margin-bottom:14px; }
+  @media (max-width:900px) { .ana-grid { grid-template-columns:1fr; } .bar-list .bl-label { width:120px; } }
+
+  .team-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-bottom:24px; }
+  .team-card { background:var(--bg-card); border-radius:14px; padding:18px; box-shadow:var(--shadow-sm); }
+  .team-card .tc-row { display:flex; justify-content:space-between; font-size:13px; padding:5px 0; border-bottom:1px solid var(--border-color); }
+  .team-card .tc-row:last-child { border-bottom:none; }
+
+  .picker-results { max-height:220px; overflow:auto; border:1px solid var(--border-color); border-radius:10px; margin-top:8px; }
+  .picker-item { display:block; width:100%; text-align:left; padding:10px 12px; background:var(--bg-card); border-bottom:1px solid var(--border-color); color:var(--text-main); font-size:13px; }
+  .picker-item:hover, .picker-item.selected { background:rgba(var(--primary-rgb),.08); }
+  .picker-item .muted { font-size:11px; }
+  .inactive-tag { display:inline-block; padding:2px 7px; border-radius:6px; background:rgba(220,38,38,.12); color:var(--danger); font-size:10px; font-weight:800; margin-left:4px; }
+  .diff { font-size:12px; font-family:Consolas,monospace; }
+  .diff .old { color:var(--danger); text-decoration:line-through; }
+  .diff .new { color:var(--success); }
+  .perm-denied { text-align:center; padding:60px 20px; }
+  .perm-denied .icon { font-size:48px; }
+  .hint-route { font-size:12px; color:var(--gray); margin-top:6px; }
+  .form-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:0 16px; }
+  @media (max-width:640px) { .form-grid-2 { grid-template-columns:1fr; } .td-grid { grid-template-columns:1fr; } }
+
+  .overdue-badge { display:inline-block; margin-left:6px; padding:4px 10px; border-radius:20px; font-size:11px; font-weight:800; background:rgba(220,38,38,.12); color:var(--danger); box-shadow:0 0 0 1px rgba(220,38,38,.45); animation:odGlow 2.6s ease-in-out infinite; white-space:nowrap; }
+  .overdue-banner { box-shadow:0 0 0 1px rgba(220,38,38,.5); animation:odGlow 2.6s ease-in-out infinite; }
+  @keyframes odGlow { 0%,100% { box-shadow:0 0 0 1px rgba(220,38,38,.35); } 50% { box-shadow:0 0 10px 2px rgba(220,38,38,.4); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
+
+  /* ===================== AKSHAYDEEP CHATBOT (ab-*) ===================== */
+  .ab-av { display:block; width:100%; height:100%; }
+  .ab-dot { position:absolute; right:2px; bottom:2px; width:15px; height:15px; border-radius:50%; background:#22c55e; border:3px solid #fff; }
+  .ab-launcher { position:fixed; right:22px; bottom:22px; z-index:90; width:66px; height:66px; padding:0; border-radius:50%; background:#dbeafe; border:3px solid #fff; box-shadow:0 8px 24px rgba(var(--primary-rgb),.35); animation:abFloat 3.6s ease-in-out infinite; transition:transform .2s ease, box-shadow .2s ease; }
+  .ab-launcher:hover { transform:scale(1.07); box-shadow:0 12px 28px rgba(var(--primary-rgb),.45); }
+  .ab-launcher:active { transform:scale(.95); }
+  .ab-launcher-av { display:block; width:100%; height:100%; border-radius:50%; overflow:hidden; }
+  .ab-tip { position:absolute; right:78px; top:50%; transform:translateY(-50%); background:#0f172a; color:#fff; font-size:12px; font-weight:600; padding:7px 12px; border-radius:8px; white-space:nowrap; opacity:0; pointer-events:none; transition:opacity .2s ease; box-shadow:var(--shadow-md); }
+  .ab-launcher:hover .ab-tip, .ab-launcher:focus-visible .ab-tip { opacity:1; }
+
+  .ab-panel { position:fixed; right:22px; bottom:104px; z-index:120; width:440px; max-width:calc(100vw - 24px); height:min(640px, calc(100vh - 130px)); height:min(640px, calc(100dvh - 130px)); display:flex; flex-direction:column; background:var(--bg-card); border-radius:20px; overflow:hidden; box-shadow:0 20px 50px rgba(15,23,42,.22), 0 2px 8px rgba(15,23,42,.08); opacity:0; transform:translateY(16px) scale(.97); transform-origin:bottom right; transition:opacity .22s ease, transform .22s ease; }
+  .ab-panel.open { opacity:1; transform:none; }
+  .ab-panel.min { height:auto; }
+  .ab-panel.min .ab-log, .ab-panel.min .ab-form { display:none; }
+  .ab-head { display:flex; align-items:center; gap:12px; padding:14px 16px; background:var(--primary); color:#fff; flex-shrink:0; }
+  .ab-av-wrap { position:relative; width:46px; height:46px; flex-shrink:0; }
+  .ab-av-wrap .ab-av { border-radius:50%; border:2px solid rgba(255,255,255,.75); box-sizing:border-box; }
+  .ab-av-wrap .ab-dot { width:12px; height:12px; border:2px solid var(--primary); right:-1px; bottom:-1px; }
+  .ab-panel.offline .ab-av-wrap .ab-dot { background:#f59e0b; }
+  .ab-head-text { flex:1; min-width:0; }
+  .ab-name { font-weight:800; font-size:15px; line-height:1.2; }
+  .ab-sub { font-size:12px; opacity:.92; margin-top:2px; }
+  .ab-iconbtn { width:32px; height:32px; border-radius:8px; background:rgba(255,255,255,.16); color:#fff; font-size:16px; line-height:1; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .ab-iconbtn:hover { background:rgba(255,255,255,.28); }
+
+  .ab-log { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:16px 14px 8px; display:flex; flex-direction:column; gap:10px; background:var(--bg-subtle); scroll-behavior:smooth; }
+  .ab-row { display:flex; gap:8px; align-items:flex-end; animation:abIn .22s ease both; }
+  .ab-row.user { justify-content:flex-end; }
+  .ab-msg-av { width:30px; height:30px; flex-shrink:0; border-radius:50%; overflow:hidden; }
+  .ab-msg { max-width:82%; padding:10px 14px; border-radius:16px; font-size:14px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; }
+  .ab-msg.bot { background:var(--bg-card); color:var(--text-main); border-bottom-left-radius:4px; box-shadow:var(--shadow-sm); }
+  .ab-msg.user { background:var(--primary); color:#fff; border-bottom-right-radius:4px; }
+  .ab-msg.error { background:rgba(220,38,38,.08); color:var(--danger); }
+  .ab-msg code { font-family:Consolas,monospace; font-size:12.5px; background:rgba(var(--primary-rgb),.1); padding:1px 5px; border-radius:4px; }
+  .ab-msg.user code { background:rgba(255,255,255,.2); }
+  .ab-typing { display:flex; gap:4px; padding:5px 2px; }
+  .ab-typing span { width:7px; height:7px; border-radius:50%; background:var(--text-muted); animation:abDot 1.1s infinite ease-in-out; }
+  .ab-typing span:nth-child(2) { animation-delay:.15s; }
+  .ab-typing span:nth-child(3) { animation-delay:.3s; }
+
+  .ab-welcome { display:flex; flex-direction:column; align-items:center; text-align:center; padding:6px 6px 2px; animation:abIn .3s ease both; }
+  .ab-welcome-av { width:84px; height:84px; border-radius:50%; overflow:hidden; box-shadow:0 6px 18px rgba(var(--primary-rgb),.25); animation:abBob 4s ease-in-out infinite; }
+  .ab-welcome-title { font-size:15px; font-weight:700; color:var(--text-main); margin:12px 0 4px; line-height:1.5; max-width:330px; }
+  .ab-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; animation:abIn .25s ease both; }
+  .ab-qa { display:flex; align-items:center; gap:8px; text-align:left; padding:11px 12px; background:var(--bg-card); color:var(--text-main); border:1px solid var(--border-color); border-radius:12px; font-size:13px; font-weight:600; line-height:1.25; }
+  .ab-qa:hover { border-color:var(--primary); transform:translateY(-1px); box-shadow:var(--shadow-sm); }
+  .ab-qa:active { transform:scale(.97); }
+  .ab-qa-i { font-size:18px; flex-shrink:0; }
+  .ab-quick { display:flex; flex-wrap:wrap; gap:6px; padding-left:38px; animation:abIn .22s ease both; }
+  .ab-chip { padding:8px 13px; border-radius:20px; background:var(--bg-card); color:var(--primary); border:1.5px solid rgba(var(--primary-rgb),.35); font-size:13px; font-weight:600; }
+  .ab-chip:hover { background:var(--primary); color:#fff; }
+  .ab-chip:active { transform:scale(.96); }
+
+  .ab-summary { margin-left:38px; background:var(--bg-card); border:1.5px solid rgba(var(--primary-rgb),.4); border-radius:14px; padding:14px; font-size:13px; display:flex; flex-direction:column; gap:7px; animation:abIn .22s ease both; }
+  .ab-summary b { font-size:14px; }
+  .ab-cs-row { display:flex; gap:8px; }
+  .ab-cs-k { width:92px; flex-shrink:0; color:var(--gray); font-weight:700; }
+  .ab-cs-v { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap; }
+  .ab-summary input, .ab-summary textarea { padding:8px 10px; font-size:13px; }
+  .ab-cs-btns { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; }
+
+  .ab-form { display:flex; gap:8px; align-items:center; padding:12px 14px; background:var(--bg-card); border-top:1px solid var(--border-color); flex-shrink:0; }
+  .ab-form input { flex:1; min-width:0; border-radius:24px; padding:11px 16px; background:var(--bg-subtle); }
+  .ab-send { width:42px; height:42px; border-radius:50%; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .ab-send svg { width:18px; height:18px; }
+  .ab-send:hover { background:var(--primary-dark); transform:scale(1.06); }
+  .ab-send:active { transform:scale(.94); }
+
+  @keyframes abFloat { 0%,100% { translate:0 0; } 50% { translate:0 -5px; } }
+  @keyframes abBob { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-3px); } }
+  @keyframes abIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  @keyframes abDot { 0%,80%,100% { opacity:.3; transform:translateY(0); } 40% { opacity:1; transform:translateY(-3px); } }
+
+  @media (max-width:640px) {
+    .ab-launcher { right:14px; bottom:14px; width:58px; height:58px; }
+    .ab-tip { display:none; }
+    .ab-panel { left:10px; right:10px; width:auto; max-width:none; bottom:84px; height:calc(100vh - 104px); height:calc(100dvh - 104px); }
+    .ab-msg { max-width:88%; }
+    .ab-form input { font-size:16px; }
+    .ab-quick { padding-left:0; }
+    .ab-summary { margin-left:0; padding:14px; }
+  }
+    /* Hide Employee & Asset statistics on Overview */
+  #userStatsSection, #assetStatsSection { display:none !important; }
+
+    /* ===================== SLA POLICY ===================== */
+  .sla-table input[type="text"], .sla-table input[type="number"] { padding:8px 10px; min-width:90px; font-size:13px; }
+  .sla-table input[type="checkbox"], .sla-table input[type="radio"] { width:18px; height:18px; padding:0; accent-color:var(--primary); cursor:pointer; }
+  .sla-table select { padding:8px 10px; min-width:200px; font-size:13px; }
+  .sla-dirty { font-size:12px; font-weight:800; color:var(--warning); margin-left:6px; }
+  .sla-footer { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-top:20px; padding:16px; background:var(--bg-card); border-radius:12px; box-shadow:var(--shadow-sm); }
+  .sla-footer label { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--text-sub); }
+  .sla-footer input[type="checkbox"] { width:18px; height:18px; padding:0; }
+
+
+  /* ===================== LOGIN BACKGROUND IMAGE ===================== */
+  #loginPage::after {
+    background-image: var(--login-bg-img, url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%23ffffff'/><text x='32' y='44' font-size='36' font-family='Segoe UI' font-weight='900' fill='%232563eb' text-anchor='middle'>I</text></svg>"));
+    opacity: var(--login-bg-opacity, .1);
+  }
+  #loginPage.has-bg::after {
+    left: 50%; right: auto; top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(760px, 92vw); height: min(760px, 92vh);
+    background-position: center;
+    mix-blend-mode: multiply;
+  }
+  .bg-opacity-row { display:flex; align-items:center; gap:12px; margin-top:8px; }
+  .bg-opacity-row input[type="range"] { padding:0; accent-color:var(--primary); }
+  .bg-opacity-row b { min-width:44px; text-align:right; font-size:13px; }
+
+</style>
+<link rel="stylesheet" href="redesign.css?v=6">
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Akshaydeep avatar sprite (single source for launcher, header, messages, welcome) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs><clipPath id="boyClip"><circle cx="60" cy="60" r="60"/></clipPath></defs>
+    <symbol id="boyAvatar" viewBox="0 0 120 120">
+      <g clip-path="url(#boyClip)">
+        <circle cx="60" cy="60" r="60" fill="#dbeafe"/>
+        <path d="M12 124C12 98 34 87 60 87s48 11 48 37z" fill="#2563eb"/>
+        <path d="M43 87l17 19 17-19z" fill="#ffffff"/>
+        <rect x="52" y="72" width="16" height="18" rx="6" fill="#f2b98e"/>
+        <path d="M48 87l12 14 12-14z" fill="#f2b98e"/>
+        <circle cx="35" cy="55" r="5" fill="#f2b98e"/>
+        <circle cx="85" cy="55" r="5" fill="#f2b98e"/>
+        <ellipse cx="60" cy="52" rx="25" ry="27" fill="#fcd0a8"/>
+        <path d="M34 50C29 26 45 17 62 17c20 0 29 15 24 33-4-10-10-16-20-17-12 3-22 3-32 17z" fill="#111827"/>
+        <ellipse cx="50" cy="55" rx="3.4" ry="4.2" fill="#1f2937"/>
+        <ellipse cx="70" cy="55" rx="3.4" ry="4.2" fill="#1f2937"/>
+        <circle cx="51.2" cy="53.5" r="1.2" fill="#ffffff"/>
+        <circle cx="71.2" cy="53.5" r="1.2" fill="#ffffff"/>
+        <path d="M44 47q6-3 12 0M64 47q6-3 12 0" stroke="#111827" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+        <circle cx="43" cy="64" r="4" fill="#f9a8a8" opacity=".55"/>
+        <circle cx="77" cy="64" r="4" fill="#f9a8a8" opacity=".55"/>
+        <path d="M60 57q-2.5 5 0 6" stroke="#d99a6c" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+        <path d="M51 65q9 10 18 0z" fill="#ffffff" stroke="#9a3412" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="86" cy="104" r="7" fill="#ffffff"/>
+        <text x="86" y="108" font-size="10" font-weight="800" fill="#2563eb" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">I</text>
+      </g>
+    </symbol>
+  </svg>
+
+  <!-- ================= LOGIN PAGE ================= -->
+  <main id="loginPage">
+    <div class="login-brand-panel" id="loginBrandPanel">
+      <div class="login-brand-kicker">Enterprise IT Support</div>
+      <div class="login-brand-title">
+        <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%232563eb'/><text x='32' y='44' font-size='36' font-family='Segoe UI' font-weight='900' fill='white' text-anchor='middle'>I</text></svg>" alt="" class="brand-logo-img" id="brandLogoImg">
+        <span id="loginBrandName">Innovatiview</span>
+      </div>
+      <div class="login-brand-company" id="loginBrandCompany">Innovatiview India Limited</div>
+      <p class="login-brand-tagline" id="loginBrandTagline">Raising a ticket is the first step to a 101% solution. Our IT team is here to keep your workspace running smoothly.</p>
+    </div>
+    <div class="login-right">
+      <div class="login-box">
+        <div class="auth-header">
+          <img id="loginLogo" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%232563eb'/><text x='32' y='44' font-size='36' font-family='Segoe UI' font-weight='900' fill='white' text-anchor='middle'>I</text></svg>" alt="" class="login-logo brand-logo-img">
+          
+          <p class="subtitle">Employee Ticketing System</p>
+        </div>
+        <form id="loginForm" novalidate autocomplete="off">
+          <div class="form-group"><label for="loginEmpCode">Employee Code</label><input type="text" id="loginEmpCode" name="emp_code_field" placeholder="e.g. EMP001" autocomplete="off" maxlength="32" autocapitalize="characters" spellcheck="false" required></div>
+          <div class="form-group">
+            <label for="loginPassword">Password</label>
+            <div class="pw-wrap">
+              <input type="password" id="loginPassword" name="pw_field" placeholder="••••••••" autocomplete="new-password" maxlength="256" required>
+              <button type="button" class="pw-toggle" data-action="togglePw" data-arg="loginPassword" aria-label="Show or hide password">👁️</button>
+            </div>
+          </div>
+          <div class="forgot-link"><button type="button" data-action="showForgotPassword">🔐 Forgot Password?</button></div>
+          <button type="submit" class="btn-primary" id="loginBtn" style="width:100%;padding:13px;font-size:15px;">LOGIN</button>
+        </form>
+        <form id="forgotForm" class="hidden" novalidate>
+          <div class="info-note blue">Enter your registered email. If an account exists, a time-limited reset link will be emailed to you.</div>
+          <div class="form-group"><label for="forgotEmail">Registered Email</label><input type="email" id="forgotEmail" placeholder="you@company.com" autocomplete="email" maxlength="254" required></div>
+          <button type="submit" class="btn-primary" id="forgotBtn" style="width:100%;padding:13px;">Send Reset Link</button>
+          <div id="forgotResult" aria-live="polite"></div>
+          <div style="text-align:center;margin-top:16px;"><button type="button" data-action="backToLogin" style="background:none;color:var(--primary);font-weight:700;font-size:13px;">← Back to Login</button></div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= USER PANEL ================= -->
+  <div id="userPanel" class="hidden">
+    <header class="app-header">
+      <div class="topbar">
+        <div class="topbar-brand">
+          <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%232563eb'/><text x='32' y='44' font-size='36' font-family='Segoe UI' font-weight='900' fill='white' text-anchor='middle'>I</text></svg>" alt="" class="brand-logo-img">
+          <h2 class="brand-name-label">Innovatiview</h2>
+        </div>
+        <div class="user-info">
+          <button class="theme-toggle" data-action="toggleTheme" aria-label="Toggle dark mode"><span class="themeIcon">🌙</span></button>
+          <span id="userNameLabel" class="who" data-action="openProfile" role="button" tabindex="0" title="My profile"></span>
+          <div class="avatar" id="userAvatar" data-action="openProfile" role="button" tabindex="0" title="My profile"></div>
+          <button class="btn-outline" data-action="logout">Logout</button>
+        </div>
+      </div>
+    </header>
+    <div class="container">
+      <div class="user-info-banner">👋 <b>Welcome!</b> If you are facing any issue with your asset, please select it below and raise a ticket. Our IT team will assist you.</div>
+
+      <section id="stepAsset">
+        <div class="flex between center" style="margin-bottom: 20px; gap:12px; flex-wrap:wrap;">
+          <div><h2 class="section-title">Select Your Asset</h2><p class="section-sub">These are the assets assigned to you. Choose the one that has the issue.</p></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-primary" data-action="openAssetRequest">➕ Request New Asset</button><button class="btn-outline" data-action="showStep" data-arg="stepMyTickets">📋 My Tickets</button></div>
+        </div>
+        <div class="asset-grid" id="assetGrid"></div>
+      </section>
+
+      <section id="stepType" class="hidden">
+        <h2 class="section-title">Select Issue Type</h2>
+        <p class="section-sub" id="selectedAssetLabel">Selected: --</p>
+        <div class="issue-grid">
+          <div class="issue-card" role="button" tabindex="0" data-action="selectIssueType" data-arg="Hardware"><div class="icon">🔧</div><h3>Hardware Issue</h3><div class="issue-desc">Laptop, Keyboard, Mouse, Monitor</div></div>
+          <div class="issue-card" role="button" tabindex="0" data-action="selectIssueType" data-arg="Software"><div class="icon">💿</div><h3>Software Issue</h3><div class="issue-desc">Apps, OS, Drivers, Email</div></div>
+          <div class="issue-card" role="button" tabindex="0" data-action="selectIssueType" data-arg="Network"><div class="icon">🌐</div><h3>Network Issue</h3><div class="issue-desc">WiFi, VPN, Internet</div></div>
+          <div class="issue-card" role="button" tabindex="0" data-action="selectIssueType" data-arg="Security"><div class="icon">🛡️</div><h3>Security Issue</h3><div class="issue-desc">Phishing, Malware, Access</div></div>
+          <div class="issue-card" role="button" tabindex="0" data-action="selectIssueType" data-arg="Other"><div class="icon">📋</div><h3>Other Issue</h3><div class="issue-desc">Not sure? Let IT check</div></div>
+        </div>
+        <div style="text-align:center; margin-top:20px;"><button class="btn-outline" data-action="showStep" data-arg="stepAsset">← Back</button></div>
+      </section>
+
+      <section id="stepLocation" class="hidden">
+        <h2 class="section-title">📍 Work Location</h2>
+        <p class="section-sub">Where are you working from right now? This helps our engineers reach you faster.</p>
+        <div class="form-card">
+          <div class="form-group">
+            <label for="wlOfficeLocation">Office Location <span class="req">*</span></label>
+            <select id="wlOfficeLocation" data-change="onOfficeLocationChange">
+              <option value="">-- Select location --</option>
+              <option>Noida Head Office</option>
+              <option>Mundka</option>
+              <option>Naraina</option>
+              <option>Work From Home</option>
+            </select>
+          </div>
+          <div class="form-group hidden" id="wlFloorGroup">
+            <label for="wlFloor">Floor <span class="req">*</span></label>
+            <select id="wlFloor">
+              <option value="">-- Select floor --</option>
+              <option>2nd Floor</option>
+              <option>7th Floor</option>
+              <option>8th Floor</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:10px; justify-content:space-between; margin-top:22px;">
+            <button class="btn-outline" data-action="showStep" data-arg="stepType">← Back</button>
+            <button class="btn-primary" data-action="proceedToForm">Continue →</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="stepForm" class="hidden">
+        <h2 class="section-title">Raise New Ticket</h2>
+        <p class="section-sub" id="formContext">--</p>
+        <div class="form-card">
+          <div class="form-group"><label for="ticketSubject">Subject <span class="req">*</span></label><input type="text" id="ticketSubject" placeholder="Short title e.g. Screen flickering" maxlength="120"></div>
+          <div class="form-group"><label for="ticketCategory">Category <span class="req">*</span></label><select id="ticketCategory" data-change="onCategoryChange"></select><div class="hint-route" id="categoryRouteHint"></div></div>
+          <div class="form-group"><label for="ticketDesc">Description <span class="req">*</span></label><textarea id="ticketDesc" rows="4" placeholder="Describe the issue in detail..." maxlength="2000" data-input="updateDescCount"></textarea><div class="char-count" id="ticketDescCount">0 / 2000</div></div>
+          <div class="form-hint-box">ℹ️ <b>Work Location:</b> <span id="formWorkLocationSummary">Not specified</span></div>
+          <div style="display:flex; gap:10px; justify-content:flex-end;">
+            <button class="btn-outline" data-action="showStep" data-arg="stepLocation">← Back</button>
+            <button class="btn-primary" id="submitTicketBtn" data-action="submitTicket">Submit Ticket</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="stepAssetRequest" class="hidden">
+        <h2 class="section-title">Request New Asset</h2>
+        <p class="section-sub">This creates a normal ticket that appears in My Tickets.</p>
+        <div class="form-card">
+          <div class="form-group"><label for="arAsset">Asset Required <span class="req">*</span></label>
+            <select id="arAsset" data-change="onAssetReqChange"><option value="">-- Select asset --</option><option>Laptop</option><option>Charger</option><option>Phone</option><option>Keyboard</option><option>Mouse</option><option>Pendrive</option><option>Other</option></select></div>
+          <div class="form-group hidden" id="arOtherGroup"><label for="arOther">Specify asset <span class="req">*</span></label><input type="text" id="arOther" maxlength="80"></div>
+          <div class="form-group"><label for="arReason">Reason for Request <span class="req">*</span></label><textarea id="arReason" rows="3" maxlength="500"></textarea></div>
+          <div class="form-group"><label for="arDesc">Additional Description (optional)</label><textarea id="arDesc" rows="3" maxlength="1000"></textarea></div>
+          <div style="display:flex; gap:10px; justify-content:space-between;">
+            <button class="btn-outline" data-action="showStep" data-arg="stepAsset">← Back</button>
+            <button class="btn-primary" id="arSubmit" data-action="submitAssetRequest">Submit Request</button>
+          </div>
+          <div id="arResult" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="stepMyTickets" class="hidden">
+        <div class="flex between center" style="margin-bottom: 20px; gap:12px; flex-wrap:wrap;">
+          <div><h2 class="section-title">My Tickets</h2><p class="section-sub">Click a ticket to see its progress, remarks and resolution</p></div>
+          <button class="btn-primary" data-action="showStep" data-arg="stepAsset">+ New Ticket</button>
+        </div>
+        <div class="table-card">
+          <table>
+            <thead><tr><th>Ticket ID</th><th>Subject</th><th>Category</th><th>Asset</th><th>Handled By</th><th>SLA</th><th>Status</th><th>Raised</th></tr></thead>
+            <tbody id="myTicketsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <button type="button" class="ab-launcher" id="innoContainer" data-action="openChat" aria-label="Chat with Akshaydeep" aria-expanded="false">
+      <span class="ab-launcher-av"><svg class="ab-av" viewBox="0 0 120 120" aria-hidden="true"><use href="#boyAvatar"/></svg></span>
+      <span class="ab-dot" aria-hidden="true"></span>
+      <span class="ab-tip">Chat with Akshaydeep</span>
+    </button>
+  </div>
+
+  <!-- ================= ENGINEER PANEL ================= -->
+  <div id="engineerPanel" class="hidden">
+    <header class="app-header">
+      <div class="topbar">
+        <div class="topbar-brand">
+          <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%232563eb'/><text x='32' y='44' font-size='36' font-family='Segoe UI' font-weight='900' fill='white' text-anchor='middle'>I</text></svg>" alt="" class="brand-logo-img">
+          <h2>🔧 <span class="brand-name-label">Innovatiview</span></h2>
+          <span id="engTeamBadge" class="team-badge team-none">—</span>
+        </div>
+        <div class="top-search"><input type="search" id="engTopSearch" name="engTopSearch" placeholder="Search tickets…   ( press / )" aria-label="Search tickets" maxlength="100" autocomplete="off"></div>
+        <div class="user-info">
+          <button class="theme-toggle" data-action="toggleTheme" aria-label="Toggle dark mode"><span class="themeIcon">🌙</span></button>
+          <button class="bell-btn" id="bellBtn" data-action="toggleNotifPanel" aria-label="Notifications" aria-expanded="false">🔔<span class="bell-count hidden" id="bellCount">0</span></button>
+          <span id="engNameLabel" class="who" data-action="openProfile" role="button" tabindex="0" title="My profile"></span>
+          <div class="avatar" id="engAvatar" style="background: linear-gradient(135deg, #16a34a, #15803d);" data-action="openProfile" role="button" tabindex="0" title="My profile"></div>
+          <button class="btn-outline" data-action="logout">Logout</button>
+        </div>
+        <div class="notif-panel hidden" id="notifPanel">
+          <div class="notif-panel-header"><h3>🔔 Notifications <span id="notifUnreadLabel" style="font-size:11px; color:var(--gray); font-weight:600;"></span></h3><button class="mark-all-btn" data-action="markAllRead">Mark all read</button></div>
+          <div class="notif-list" id="notifList"></div>
+        </div>
+      </div>
+      <nav class="admin-menu-bar" aria-label="Engineer navigation">
+        
+<div class="sb-brand"><img class="sb-logo" src="logo.png" alt="Innovatiview"><div><b class="brand-name-label">Innovatiview</b><small>IT Helpdesk &amp; Asset Management</small></div></div>
+
+        <button class="menu-item active" data-action="switchEngTab" data-arg="eng-tickets"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9a2 2 0 0 0 0 6v3h18v-3a2 2 0 0 1 0-6V6H3z"/><path d="M13 6v12" stroke-dasharray="2 2"/></svg> Tickets <span class="nav-badge hidden" id="navTicketBadge">0</span></button>
+        <button class="menu-item" data-action="switchEngTab" data-arg="eng-overdue"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg> My Overdue</button>
+        <button class="menu-item" data-action="switchEngTab" data-arg="eng-performance"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg> Performance &amp; Leaderboard</button>
+      <div class="sb-promo"><b>Smarter IT Support</b><span>Faster resolution. Better productivity.</span></div>
+<div class="sb-profile" data-action="openProfile" role="button" tabindex="0" title="My profile"><div class="sb-av">?</div><div><b class="sb-name"></b><small class="sb-role"></small></div></div>
+</nav>
+    </header>
+    <div class="container">
+      <div id="tab-eng-tickets">
+        <div class="eng-hero">
+          <div class="eng-hero-avatar" id="engHeroAvatar" aria-hidden="true"></div>
+          <div class="eng-hero-info">
+            <div class="eng-name" id="engHeroName"></div>
+            <div class="eng-role" id="engHeroRole">IT Support Engineer</div>
+            <div class="eng-meta-row">
+              <span class="eng-meta-pill">🆔 <span id="engHeroCode"></span></span>
+              <span class="eng-meta-pill">👥 Team: <b id="engHeroTeam">—</b></span>
+              <span class="eng-meta-pill">📧 <span id="engHeroEmail">—</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="stats-grid six">
+          <div class="stat-card" role="button" tabindex="0" data-action="setEngView" data-arg="queue"><div class="label">📥 My Team Queue</div><div class="value" id="engStatQueue">0</div><div class="sub">Unassigned, ready to pick</div></div>
+          <div class="stat-card green" role="button" tabindex="0" data-action="setEngView" data-arg="mine"><div class="label">👤 My Assigned</div><div class="value" id="engStatMine">0</div></div>
+          <div class="stat-card orange" role="button" tabindex="0" data-action="setEngView" data-arg="progress"><div class="label">🟡 My In Progress</div><div class="value" id="engStatProgress">0</div></div>
+          <div class="stat-card red" role="button" tabindex="0" data-action="setEngView" data-arg="escalated"><div class="label">🚩 Escalated</div><div class="value" id="engStatEscalated">0</div></div>
+          <div class="stat-card" role="button" tabindex="0" data-action="setEngView" data-arg="resolved" style="border-left-color:#14b8a6;"><div class="label">✅ Resolved by Me</div><div class="value" id="engStatResolved">0</div></div>
+        </div>
+        <div class="flex between center" style="margin-bottom:10px; gap:10px; flex-wrap:wrap;">
+          <h3 style="font-size:17px;">🎫 Tickets</h3>
+          <button class="btn-outline btn-sm" data-action="refreshTickets">🔄 Refresh</button>
+        </div>
+        <div class="view-pills" id="engViewPills">
+          <button data-action="setEngView" data-arg="all">All Tickets<span class="pill-count" data-count="all">0</span></button>
+          <button data-action="setEngView" data-arg="queue">My Team Queue<span class="pill-count" data-count="queue">0</span></button>
+          <button data-action="setEngView" data-arg="unassigned">Unassigned<span class="pill-count" data-count="unassigned">0</span></button>
+          <button class="active" data-action="setEngView" data-arg="mine">My Assigned<span class="pill-count" data-count="mine">0</span></button>
+          <button data-action="setEngView" data-arg="progress">In Progress<span class="pill-count" data-count="progress">0</span></button>
+          <button data-action="setEngView" data-arg="escalated">Escalated<span class="pill-count" data-count="escalated">0</span></button>
+          <button data-action="setEngView" data-arg="resolved">Resolved<span class="pill-count" data-count="resolved">0</span></button>
+        </div>
+        <div class="toolbar-row">
+          <input type="text" id="engSearch" placeholder="🔍 Search ID, subject, category, requester..." aria-label="Search tickets" maxlength="100" data-input="renderEngTickets">
+          <select id="engTeamFilter" aria-label="Team filter" data-change="renderEngTickets"></select>
+        </div>
+        <div class="table-card">
+          <table>
+            <thead><tr><th>Ticket ID</th><th>Subject</th><th>Category</th><th>Assigned Team</th><th>Engineer</th><th>Priority</th><th>SLA</th><th>Status</th><th>Raised</th><th>Action</th></tr></thead>
+            <tbody id="engTicketsBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div id="tab-eng-overdue" class="hidden">
+        <div class="eng-overdue-card">
+          <h3>🚨 My Overdue Tickets <span id="engOverdueCount" class="life-badge over" style="margin-left:6px;">0</span></h3>
+          <div class="sub">Tickets assigned to you that are at risk of or have breached SLA</div>
+        </div>
+        <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
+          <div class="stat-card red"><div class="label">🚨 SLA Breached</div><div class="value" id="engOdStatOverdue">0</div></div>
+          <div class="stat-card orange"><div class="label">🟠 At Risk</div><div class="value" id="engOdStatWarn">0</div></div>
+          <div class="stat-card"><div class="label">👨‍💻 My Active</div><div class="value" id="engOdStatTotal">0</div></div>
+        </div>
+        <div id="engOverdueList"></div>
+      </div>
+      <div id="tab-eng-performance" class="hidden">
+        <div class="chart-card">
+          <div class="chart-header">
+            <div class="chart-header-left"><h3>📊 My Performance</h3><div class="chart-sub">Tickets resolved by me</div></div>
+            <div class="period-toggle" id="engPeriodToggle">
+              <button class="active" data-action="setEngPeriod" data-arg="weekly">1W</button>
+              <button data-action="setEngPeriod" data-arg="monthly">1M</button>
+            </div>
+          </div>
+          <div class="chart-wrapper" id="engChart"></div>
+        </div>
+        <h3 style="font-size: 20px; font-weight: 800; margin:26px 0 14px;">🏆 Team Leaderboard</h3>
+        <div class="podium-grid" id="engPodiumGrid"></div>
+        <div id="engLeaderboardList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= ADMIN PANEL ================= -->
+  <div id="adminPanel" class="hidden">
+    <header class="app-header">
+      <div class="topbar">
+        <div class="topbar-brand">
+          <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%232563eb'/><text x='32' y='44' font-size='36' font-family='Segoe UI' font-weight='900' fill='white' text-anchor='middle'>I</text></svg>" alt="" class="brand-logo-img">
+          <h2>🛠️ <span class="brand-name-label">Innovatiview</span> — <span id="adminRoleLabel">Admin</span></h2>
+        </div>
+        <div class="top-search"><input type="search" id="adminTopSearch" name="adminTopSearch" placeholder="Search tickets, users, assets…   ( press / )" aria-label="Search tickets, users and assets" maxlength="100" autocomplete="off"></div>
+        <div class="user-info">
+          <button class="theme-toggle" data-action="toggleTheme" aria-label="Toggle dark mode"><span class="themeIcon">🌙</span></button>
+          <span id="adminNameLabel" class="who" data-action="openProfile" role="button" tabindex="0" title="My profile">Admin</span>
+          <div class="avatar" id="adminAvatar" style="background:#7c3aed; box-shadow: 0 4px 10px rgba(124,58,237,0.3);" data-action="openProfile" role="button" tabindex="0" title="My profile">A</div>
+          <button class="btn-outline" data-action="logout">Logout</button>
+        </div>
+      </div>
+      <nav class="admin-menu-bar" aria-label="Admin navigation" id="adminMenu">
+<div class="sb-brand"><img class="sb-logo" alt=""><div><b class="brand-name-label">Innovatiview</b><small>IT Helpdesk &amp; Asset Management</small></div></div>
+
+        <button class="menu-item active" data-action="switchAdminTab" data-arg="overview" data-perm="tickets.view_all"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg> Overview</button>
+        <button class="menu-item" data-action="switchAdminTab" data-arg="tickets" data-perm="tickets.view_all"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9a2 2 0 0 0 0 6v3h18v-3a2 2 0 0 1 0-6V6H3z"/><path d="M13 6v12" stroke-dasharray="2 2"/></svg> Tickets</button>
+        <button class="menu-item" data-action="switchAdminTab" data-arg="escalations" data-perm="tickets.manage_escalations"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4"/><path d="M4 4h13l-2 4 2 4H4"/></svg> Escalations <span class="bell-count hidden" id="escBadge" style="position:static; margin-left:4px;">0</span></button>
+        <button class="menu-item" data-action="switchAdminTab" data-arg="analytics" data-perm="analytics.view"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg> Analytics</button>
+        <button class="menu-item" data-action="switchAdminTab" data-arg="workload" data-perm="workload.view"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M17 5a3 3 0 0 1 0 6M21.5 20a5.5 5.5 0 0 0-4-5.3"/></svg> Engineer Workload</button>
+        <button class="menu-item" data-action="switchAdminTab" data-arg="users" data-perm="users.manage"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M17 5a3 3 0 0 1 0 6M21.5 20a5.5 5.5 0 0 0-4-5.3"/></svg> User Management</button>
+        <button class="menu-item" data-action="switchAdminTab" data-arg="assets" data-perm="assets.manage"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg> Asset Management</button>
+        <button class="menu-item" data-action="switchAdminTab" data-arg="audit" data-perm="audit.view"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg> Audit Logs</button>
+        <button class="menu-item" data-action="switchAdminTab" data-arg="emails" data-perm="emails.view"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg> Email Log</button>
+                <button class="menu-item" data-action="switchAdminTab" data-arg="sla" data-perm="settings.manage"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg> SLA Policy</button>
+        <button class="menu-item" data-action="switchAdminTab" data-arg="customization" data-perm="settings.manage"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg> Customization</button>
+      <div class="sb-promo"><b>Smarter IT Support</b><span>Faster resolution. Better productivity.</span></div>
+<div class="sb-profile" data-action="openProfile" role="button" tabindex="0" title="My profile"><div class="sb-av">?</div><div><b class="sb-name"></b><small class="sb-role"></small></div></div>
+</nav>
+    </header>
+    <div class="container">
+      <div id="tab-denied" class="hidden"><div class="perm-denied"><div class="icon">⛔</div><h3>Access denied</h3><p class="muted">Your admin type does not include this module.</p></div></div>
+
+      <div id="tab-overview">
+        <div class="dash-hero">
+  <div><h1 id="heroGreeting">Welcome</h1><p>Here's what's happening with your IT support today.</p></div>
+  <div class="hero-right">
+    <div class="date-card"><b id="heroDate"></b><span id="heroTime"></span></div>
+    <div class="brand-banner"><b class="brand-name-label">Innovatiview</b><span>Technology &middot; Support &middot; Growth</span></div>
+  </div>
+</div>
+        <div class="info-note blue" id="adminScopeNote"></div>
+        <div class="stats-grid six" id="adminStatsGrid">
+          <div class="stat-card" role="button" tabindex="0" data-action="gotoTickets" data-arg="all"><div class="label">📋 Total</div><div class="value" id="statTotal">0</div><div class="trend" id="trTotal"></div><svg class="spark" id="spTotal" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+          <div class="stat-card green" role="button" tabindex="0" data-action="gotoTickets" data-arg="open"><div class="label">🟢 Open</div><div class="value" id="statOpen">0</div><div class="trend" id="trOpen"></div><svg class="spark" id="spOpen" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+          <div class="stat-card orange" role="button" tabindex="0" data-action="gotoTickets" data-arg="progress"><div class="label">🟡 In Progress</div><div class="value" id="statProgress">0</div><div class="trend" id="trProgress"></div><svg class="spark" id="spProgress" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+          <div class="stat-card red" role="button" tabindex="0" data-action="gotoTickets" data-arg="escalated"><div class="label">🚩 Escalated</div><div class="value" id="statEscalated">0</div><div class="trend" id="trEscalated"></div><svg class="spark" id="spEscalated" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+          <div class="stat-card" role="button" tabindex="0" data-action="gotoTickets" data-arg="resolved" style="border-left-color:#14b8a6;"><div class="label">✅ Resolved</div><div class="value" id="statResolved">0</div><div class="trend" id="trResolved"></div><svg class="spark" id="spResolved" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+          <div class="stat-card red" role="button" tabindex="0" data-action="gotoTickets" data-arg="overdue"><div class="label">⏰ Overdue</div><div class="value" id="statOverdue">0</div><div class="trend" id="trOverdue"></div><svg class="spark" id="spOverdue" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+        </div>
+        <div id="userStatsSection" class="hidden">
+          <h3 style="font-size:16px; font-weight:800; margin:6px 0 12px;">👥 Employee Statistics</h3>
+          <div class="stats-grid six">
+            <div class="stat-card" role="button" tabindex="0" data-action="openStatList" data-arg="users:all"><div class="label">👥 Total Employees</div><div class="value" id="statUsrTotal">—</div></div>
+            <div class="stat-card green" role="button" tabindex="0" data-action="openStatList" data-arg="users:active"><div class="label">🟢 Active Users</div><div class="value" id="statUsrActive">—</div></div>
+            <div class="stat-card red" role="button" tabindex="0" data-action="openStatList" data-arg="users:inactive"><div class="label">⚪ Inactive Users</div><div class="value" id="statUsrInactive">—</div></div>
+            <div class="stat-card orange" role="button" tabindex="0" data-action="openStatList" data-arg="users:with_assets"><div class="label">💻 With Assets</div><div class="value" id="statUsrWith">—</div></div>
+            <div class="stat-card" role="button" tabindex="0" data-action="openStatList" data-arg="users:without_assets" style="border-left-color:var(--purple);"><div class="label">📭 Without Assets</div><div class="value" id="statUsrWithout">—</div></div>
+          </div>
+          <div id="userStatsNote"></div>
+        </div>
+        <div id="assetStatsSection" class="hidden">
+          <h3 style="font-size:16px; font-weight:800; margin:6px 0 12px;">🖥️ Asset Statistics</h3>
+          <div class="stats-grid six">
+            <div class="stat-card" role="button" tabindex="0" data-action="openStatList" data-arg="assets:all"><div class="label">🗂️ Registered Assets</div><div class="value" id="statAstTotal">—</div></div>
+            <div class="stat-card orange" role="button" tabindex="0" data-action="openStatList" data-arg="assets:assigned"><div class="label">👤 Assigned</div><div class="value" id="statAstAssigned">—</div></div>
+            <div class="stat-card green" role="button" tabindex="0" data-action="openStatList" data-arg="assets:available"><div class="label">✅ Available</div><div class="value" id="statAstAvailable">—</div></div>
+            <div class="stat-card" role="button" tabindex="0" data-action="openStatList" data-arg="assets:unassigned" style="border-left-color:var(--purple);"><div class="label">📦 Unassigned</div><div class="value" id="statAstUnassigned">—</div></div>
+            <div class="stat-card red" role="button" tabindex="0" data-action="openStatList" data-arg="assets:under_repair"><div class="label">🛠️ Under Repair</div><div class="value" id="statAstRepair">—</div></div>
+            <div class="stat-card" role="button" tabindex="0" data-action="openStatList" data-arg="assets:retired" style="border-left-color:var(--gray);"><div class="label">🗑️ Retired</div><div class="value" id="statAstRetired">—</div></div>
+          </div>
+          <div id="assetStatsNote"></div>
+        </div>
+        <div class="ov-grid">
+        <div class="chart-card" id="adminChartCard">
+          <div class="chart-header">
+            <div class="chart-header-left"><h3>Ticket Trend</h3><div class="chart-sub">Tickets created vs resolved</div></div>
+            <div class="chart-controls-row">
+              <div class="chart-type-selector" id="chartTypeSelector">
+                <button class="active" data-action="setChartType" data-arg="area">📈 Area</button>
+                <button data-action="setChartType" data-arg="bar">📊 Bar</button>
+                <button data-action="setChartType" data-arg="pie">🥧 Pie</button>
+              </div>
+              <div class="period-toggle" id="periodToggle">
+                <button data-action="setPeriod" data-arg="daily">1D</button>
+                <button class="active" data-action="setPeriod" data-arg="weekly">1W</button>
+                <button data-action="setPeriod" data-arg="monthly">1M</button>
+                <button data-action="setPeriod" data-arg="quarterly">3M</button>
+                <button data-action="setPeriod" data-arg="yearly">1Y</button>
+              </div>
+            </div>
+          </div>
+          <div class="chart-wrapper" id="typeChart"></div>
+        </div>
+        <div class="chart-card" id="catCard">
+          <div class="chart-header"><div class="chart-header-left"><h3>Ticket Categories</h3><div class="chart-sub">All tickets by type</div></div></div>
+          <div class="donut-wrap"><div id="catDonut"></div><div id="catLegend" class="cat-legend"></div></div>
+        </div>
+        </div>
+        <div class="ov-grid ov-grid2"><div class="ov-main">
+        <div class="flex between center" style="margin: 0 0 15px;">
+          <h3 style="font-size: 18px; font-weight: 700;">🕒 Recent Tickets</h3>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-outline" data-action="refreshTickets">🔄 Refresh</button>
+            <button class="btn-outline" data-action="gotoTickets" data-arg="all">View All</button>
+          </div>
+        </div>
+        <div class="table-card">
+          <table>
+            <thead><tr><th>Ticket ID</th><th>Subject</th><th>Category</th><th>Assigned Team</th><th>Engineer</th><th>Priority</th><th>SLA</th><th>Status</th></tr></thead>
+            <tbody id="recentTicketsBody"></tbody>
+          </table>
+        </div>
+        </div>
+        <div class="chart-card qa-card">
+          <h3>&#9889; Quick Actions</h3>
+          <button class="btn-primary qa-btn" data-action="switchAdminTab" data-arg="escalations" data-tab="escalations">Review escalations</button>
+          <button class="btn-outline qa-btn" data-action="openAssetForm" data-tab="assets">Add asset</button>
+          <button class="btn-outline qa-btn" data-action="switchAdminTab" data-arg="users" data-tab="users">Manage users</button>
+          <button class="btn-outline qa-btn" data-action="switchAdminTab" data-arg="analytics" data-tab="analytics">View reports</button>
+        </div>
+        </div>
+      </div>
+
+      <div id="tab-tickets" class="hidden">
+        <div class="flex between center" style="margin-bottom:14px; gap:10px; flex-wrap:wrap;">
+          <h3 style="font-size:20px; font-weight:800;">🎫 All Tickets</h3>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn-outline btn-sm" data-action="selectShown">☑ Select shown</button><button class="btn-outline btn-sm" data-action="clearSelected">✖ Clear</button><button class="btn-outline" data-action="exportServer" data-arg="tk:selected">🔒 Export selected (<span id="selCount">0</span>)</button><button class="btn-primary" data-action="exportServer" data-arg="tk:filtered">🔒 Export filtered</button><button class="btn-outline" data-action="exportServer" data-arg="tk:all">🔒 Export all</button><button class="btn-outline" data-action="exportTicketsCsv">📥 Local CSV</button><button class="btn-outline" data-action="refreshTickets">🔄 Refresh</button></div>
+        </div>
+        <div class="view-pills" id="adminViewPills">
+          <button class="active" data-action="setAdminView" data-arg="all">All<span class="pill-count" data-count="all">0</span></button>
+          <button data-action="setAdminView" data-arg="unassigned">Unassigned<span class="pill-count" data-count="unassigned">0</span></button>
+          <button data-action="setAdminView" data-arg="open">Open<span class="pill-count" data-count="open">0</span></button>
+          <button data-action="setAdminView" data-arg="progress">In Progress<span class="pill-count" data-count="progress">0</span></button>
+          <button data-action="setAdminView" data-arg="escalated">Escalated<span class="pill-count" data-count="escalated">0</span></button>
+          <button data-action="setAdminView" data-arg="overdue">Overdue<span class="pill-count" data-count="overdue">0</span></button>
+          <button data-action="setAdminView" data-arg="resolved">Resolved<span class="pill-count" data-count="resolved">0</span></button>
+          <button data-action="setAdminView" data-arg="closed">Closed<span class="pill-count" data-count="closed">0</span></button>
+        </div>
+        <div class="toolbar-row">
+          <input type="text" id="adminTicketSearch" placeholder="🔍 Search ID, subject, category, requester, engineer..." aria-label="Search tickets" maxlength="100" data-input="renderAdminTickets">
+          <select id="adminTeamFilter" aria-label="Team" data-change="renderAdminTickets"></select>
+          <select id="adminPriorityFilter" aria-label="Priority" data-change="renderAdminTickets"><option value="">All Priorities</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select>
+        </div>
+        <div class="table-card">
+          <table>
+            <thead><tr><th style="width:56px;">Select</th><th>Ticket ID</th><th>Subject</th><th>Category</th><th>Assigned Team</th><th>Engineer</th><th>Requester</th><th>Priority</th><th>SLA</th><th>Status</th><th>Raised</th></tr></thead>
+            <tbody id="adminTicketsBody"></tbody>
+          </table>
+        </div>
+        <p class="muted" id="adminTicketsFooter" style="font-size:12px; margin-top:10px;"></p>
+      </div>
+
+      <div id="tab-escalations" class="hidden">
+        <h3 style="font-size: 22px; font-weight: 800; margin-bottom: 6px;">🚩 Escalation Management</h3>
+        <p class="section-sub">Engineer escalations and admin-reassignment requests waiting for review, plus tickets breaching SLA.</p>
+        <h4 style="margin:10px 0 12px;">Pending requests <span class="life-badge over" id="escPendingCount">0</span></h4>
+        <div id="escalationQueue"></div>
+        <h4 style="margin:26px 0 12px;">SLA overdue / at risk</h4>
+        <div class="admin-od-filters">
+          <label for="odFilterTeam">Team</label><select id="odFilterTeam" data-change="renderEscalations"></select>
+          <label for="odFilterSeverity">Severity</label><select id="odFilterSeverity" data-change="renderEscalations"><option value="">All</option><option value="over">🚨 Breached</option><option value="warn">🟠 At risk</option></select>
+          <label for="odFilterAssign">Assignment</label><select id="odFilterAssign" data-change="renderEscalations"><option value="">All</option><option value="unassigned">Unassigned</option><option value="assigned">Assigned</option></select>
+          <span style="margin-left:auto;font-size:12px;font-weight:700;color:var(--gray);">Showing <b id="odShownCount">0</b></span>
+        </div>
+        <div id="escalationsList"></div>
+      </div>
+
+      <div id="tab-analytics" class="hidden">
+        <div id="anV2">
+          <div class="flex between center" style="margin-bottom:14px; flex-wrap:wrap; gap:12px;">
+            <div><h3 style="font-size:22px; font-weight:800; margin-bottom:6px;">📊 Ticket Analytics <span class="muted" style="font-size:13px;font-weight:600;">(live from server)</span></h3><p class="section-sub" style="margin:0;">All numbers are calculated by the backend for the filters below.</p></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn-primary" data-action="exportServer" data-arg="an:filtered">🔒 Export filtered</button>
+              <button class="btn-outline" data-action="exportServer" data-arg="an:all">🔒 Export all</button>
+              <button class="btn-outline" data-action="exportServer" data-arg="an:category">🔒 Selected category</button>
+              <button class="btn-outline" data-action="exportServer" data-arg="an:subcategory">🔒 Selected issue / subcategory</button>
+            </div>
+          </div>
+          <div class="chart-card" style="padding:18px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px;">
+              <div class="form-group" style="margin:0;"><label for="an2From">From</label><input type="date" id="an2From" data-change="an2Schedule"></div>
+              <div class="form-group" style="margin:0;"><label for="an2To">To</label><input type="date" id="an2To" data-change="an2Schedule"></div>
+              <div class="form-group" style="margin:0;"><label for="an2Main">Main category</label><select id="an2Main" data-change="onAn2Main"></select></div>
+              <div class="form-group" style="margin:0;"><label for="an2Sub">Subcategory</label><select id="an2Sub" data-change="onAn2Sub"></select></div>
+              <div class="form-group" style="margin:0;"><label for="an2Issue">Specific issue</label><select id="an2Issue" data-change="an2Schedule"></select></div>
+              <div class="form-group" style="margin:0;"><label for="an2Status">Status</label><select id="an2Status" data-change="an2Schedule"></select></div>
+              <div class="form-group" style="margin:0;"><label for="an2Priority">Priority</label><select id="an2Priority" data-change="an2Schedule"></select></div>
+              <div class="form-group" style="margin:0;"><label for="an2Team">Assigned team</label><select id="an2Team" data-change="onAn2Team"></select></div>
+              <div class="form-group" style="margin:0;"><label for="an2Engineer">Assigned engineer</label><select id="an2Engineer" data-change="an2Schedule"></select></div>
+              <div class="form-group" style="margin:0; display:flex; align-items:flex-end;"><button class="btn-outline" data-action="an2Reset" style="width:100%;">↺ Reset filters</button></div>
+            </div>
+          </div>
+          <div id="an2Note"></div>
+          <div class="stats-grid six">
+            <div class="stat-card"><div class="label">📋 Total</div><div class="value" id="an2Total">—</div></div>
+            <div class="stat-card green"><div class="label">🟢 Open</div><div class="value" id="an2Open">—</div></div>
+            <div class="stat-card" style="border-left-color:#14b8a6;"><div class="label">✅ Closed</div><div class="value" id="an2Closed">—</div></div>
+            <div class="stat-card red"><div class="label">⏰ Overdue</div><div class="value" id="an2Overdue">—</div></div>
+          </div>
+          <div class="ana-grid">
+            <div class="ana-card"><h4>🥧 Tickets by Main Category</h4><div class="chart-wrapper" id="an2Pie" style="min-height:300px;"></div></div>
+            <div class="ana-card"><h4>📊 Tickets by Specific Issue</h4><div class="bar-list" id="an2Issues"></div></div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-header">
+              <div class="chart-header-left"><h3>📈 Ticket Trend</h3><div class="chart-sub">Created vs closed</div></div>
+              <div class="period-toggle" id="an2GranToggle"><button class="active" data-action="setAn2Gran" data-arg="daily">Daily</button><button data-action="setAn2Gran" data-arg="monthly">Monthly</button></div>
+            </div>
+            <div class="chart-wrapper" id="an2Trend"></div>
+          </div>
+          <div class="ana-grid">
+            <div class="ana-card"><h4>🔖 By Status</h4><div class="bar-list" id="an2ByStatus"></div></div>
+            <div class="ana-card"><h4>⚡ By Priority</h4><div class="bar-list" id="an2ByPriority"></div></div>
+            <div class="ana-card"><h4>👥 By Assigned Team</h4><div class="bar-list" id="an2ByTeam"></div></div>
+            <div class="ana-card"><h4>👷 By Engineer</h4><div class="bar-list" id="an2ByEngineer"></div></div>
+          </div>
+          <h3 style="font-size:18px; font-weight:800; margin:30px 0 4px;">🧮 Quick view <span class="muted" style="font-size:13px;font-weight:600;">(calculated in your browser from the tickets already loaded)</span></h3>
+          <hr style="border:none; border-top:1px solid var(--border-color); margin:10px 0 18px;">
+        </div>
+        <div class="flex between center" style="margin-bottom: 18px; flex-wrap: wrap; gap: 16px;">
+          <div><h3 style="font-size: 22px; font-weight: 800; margin-bottom: 6px;">📊 Analytics &amp; Reports</h3><p class="section-sub" style="margin: 0;">Calculated from the tickets visible to you</p></div>
+          <div class="toolbar-row" style="margin:0;">
+            <label class="sr-only" for="anaStartDate">From</label><input type="date" id="anaStartDate" style="width:auto;" data-change="renderAnalytics">
+            <label class="sr-only" for="anaEndDate">To</label><input type="date" id="anaEndDate" style="width:auto;" data-change="renderAnalytics">
+            <select id="anaTeam" aria-label="Team" data-change="renderAnalytics"></select>
+            <button class="btn-outline" data-action="exportTicketsCsv" data-arg="analytics">📥 Export CSV</button>
+          </div>
+        </div>
+        <div class="stats-grid six">
+          <div class="stat-card"><div class="label">Total</div><div class="value" id="anaTotal">0</div></div>
+          <div class="stat-card green"><div class="label">Open</div><div class="value" id="anaOpen">0</div></div>
+          <div class="stat-card orange"><div class="label">In Progress</div><div class="value" id="anaProgress">0</div></div>
+          <div class="stat-card" style="border-left-color:#14b8a6;"><div class="label">Resolved / Closed</div><div class="value" id="anaResolved">0</div></div>
+          <div class="stat-card red"><div class="label">Escalated</div><div class="value" id="anaEscalated">0</div></div>
+          <div class="stat-card red"><div class="label">Overdue</div><div class="value" id="anaOverdue">0</div></div>
+          <div class="stat-card" style="border-left-color:var(--purple);"><div class="label">Avg Resolution</div><div class="value" id="anaAvgRes" style="font-size:26px;">—</div></div>
+          <div class="stat-card green"><div class="label">SLA Compliance</div><div class="value" id="anaSla" style="font-size:26px;">—</div></div>
+        </div>
+        <div class="chart-card"><div class="chart-header"><div class="chart-header-left"><h3>📈 Monthly Ticket Trend</h3><div class="chart-sub">Last 12 months · created vs resolved</div></div></div><div class="chart-wrapper" id="anaMonthlyChart"></div></div>
+        <div class="ana-grid">
+          <div class="ana-card"><h4>👥 Tickets by Team</h4><div class="bar-list" id="anaByTeam"></div></div>
+          <div class="ana-card"><h4>⚡ Tickets by Priority</h4><div class="bar-list" id="anaByPriority"></div></div>
+          <div class="ana-card"><h4>🏷️ Tickets by Category</h4><div class="bar-list" id="anaByCategory"></div></div>
+          <div class="ana-card"><h4>👷 Tickets by Engineer</h4><div class="bar-list" id="anaByEngineer"></div></div>
+        </div>
+        <div class="ana-card" style="margin-bottom:20px;"><h4>📦 Team-wise Workload (active tickets)</h4><div class="table-card" style="box-shadow:none;"><table><thead><tr><th>Team</th><th>Unassigned</th><th>Assigned (Open)</th><th>In Progress</th><th>On Hold</th><th>Escalated</th><th>Overdue</th></tr></thead><tbody id="anaTeamWorkload"></tbody></table></div></div>
+        <div id="assetAnalyticsSection" class="hidden">
+          <h3 style="font-size:18px; font-weight:800; margin:10px 0 14px;">🖥️ Asset Analytics</h3>
+          <div class="stats-grid six">
+            <div class="stat-card"><div class="label">Total Assets</div><div class="value" id="aaTotal">0</div></div>
+            <div class="stat-card orange"><div class="label">Assigned</div><div class="value" id="aaAssigned">0</div></div>
+            <div class="stat-card green"><div class="label">Available</div><div class="value" id="aaAvailable">0</div></div>
+            <div class="stat-card" style="border-left-color:var(--purple);"><div class="label">Recovered</div><div class="value" id="aaRecovered">0</div></div>
+            <div class="stat-card red"><div class="label">Faulty</div><div class="value" id="aaFaulty">0</div></div>
+          </div>
+          <div class="ana-grid">
+            <div class="ana-card"><h4>Assets by Team</h4><div class="bar-list" id="aaByTeam"></div></div>
+            <div class="ana-card"><h4>Assets by Office Location</h4><div class="bar-list" id="aaByLocation"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-workload" class="hidden">
+        <h3 style="font-size: 22px; font-weight: 800; margin-bottom: 14px;">👷 Team &amp; Engineer Workload</h3>
+        <div class="team-cards" id="teamCards"></div>
+        <div class="table-card" style="margin-bottom:26px;">
+          <table>
+            <thead><tr><th>Engineer</th><th>Team</th><th>Assigned (Open)</th><th>In Progress</th><th>On Hold</th><th>Overdue</th><th>Resolved (30d)</th><th>Status</th></tr></thead>
+            <tbody id="workloadBody"></tbody>
+          </table>
+        </div>
+        <h3 style="font-size: 18px; font-weight: 800; margin-bottom: 14px;">🏆 Top Closers</h3>
+        <div class="podium-grid" id="podiumGrid"></div>
+        <div id="closersList"></div>
+      </div>
+
+      <div id="tab-users" class="hidden">
+        <div class="flex between center" style="margin-bottom: 18px; flex-wrap: wrap; gap: 15px;">
+          <div><h3 style="font-size: 20px; font-weight: 800; margin-bottom: 5px;">👥 User Management</h3><p class="section-sub" style="margin: 0;">Employees are deactivated, never deleted — their tickets, assets and audit history stay intact.</p></div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn-outline" data-action="downloadUserTemplate">⬇️ Template</button>
+            <button class="btn-outline" data-action="pickFile" data-arg="bulkUsersFile">📥 Bulk Upload (CSV)</button>
+            <input type="file" id="bulkUsersFile" accept=".csv,text/csv" hidden data-change="bulkUploadUsers">
+            <button class="btn-primary" data-action="openUserForm">+ Add New User</button>
+          </div>
+        </div>
+        <div id="bulkUsersResult" class="bulk-result"></div>
+        <div class="toolbar-row">
+          <input type="text" id="userSearch" placeholder="🔍 Search name, code, email, department..." aria-label="Search users" maxlength="100" data-input="renderUsersTable">
+          <select id="userRoleFilter" aria-label="Role" data-change="renderUsersTable"><option value="">All Roles</option><option value="user">User</option><option value="engineer">Engineer</option><option value="admin">Admin</option></select>
+          <select id="userTeamFilter" aria-label="Team" data-change="renderUsersTable"></select>
+          <select id="userStatusFilter" aria-label="Status" data-change="renderUsersTable"><option value="">Active + Inactive</option><option value="active" selected>Active only</option><option value="inactive">Inactive only</option></select>
+          <span style="font-size:12px;font-weight:700;color:var(--gray);">Showing <b id="userShownCount">0</b></span>
+        </div>
+        <div class="table-card">
+          <table>
+            <thead><tr><th>Employee</th><th>Email</th><th>Role</th><th>Team / Admin Type</th><th>Department</th><th>Location</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-assets" class="hidden">
+        <div class="flex between center" style="margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+          <div><h3 style="font-size: 20px; font-weight: 800; margin-bottom: 4px;">🖥️ Asset Management</h3><p class="section-sub" style="margin:0;">Add, assign, recover and transfer assets. Assignment history is never deleted.</p></div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn-outline" data-action="downloadAssetTemplate">⬇️ Template</button>
+            <button class="btn-outline" data-action="pickFile" data-arg="bulkAssetFile">📥 Bulk Upload (CSV)</button>
+            <input type="file" id="bulkAssetFile" accept=".csv,text/csv" hidden data-change="handleBulkAssetUpload">
+            <button class="btn-primary" data-action="openAssetForm">+ Add New Asset</button>
+          </div>
+        </div>
+        <div id="bulkAssetResult" class="bulk-result"></div>
+        <div class="stats-grid six">
+          <div class="stat-card" role="button" tabindex="0" data-action="setAssetStatusFilter" data-arg=""><div class="label">Total</div><div class="value" id="assetStatTotal">0</div></div>
+          <div class="stat-card orange" role="button" tabindex="0" data-action="setAssetStatusFilter" data-arg="Assigned"><div class="label">Assigned</div><div class="value" id="assetStatAssigned">0</div></div>
+          <div class="stat-card green" role="button" tabindex="0" data-action="setAssetStatusFilter" data-arg="Available"><div class="label">Available</div><div class="value" id="assetStatAvailable">0</div></div>
+          <div class="stat-card" role="button" tabindex="0" data-action="setAssetStatusFilter" data-arg="Recovered" style="border-left-color:var(--purple);"><div class="label">Recovered</div><div class="value" id="assetStatRecovered">0</div></div>
+          <div class="stat-card red" role="button" tabindex="0" data-action="setAssetStatusFilter" data-arg="Faulty"><div class="label">Faulty</div><div class="value" id="assetStatFaulty">0</div></div>
+        </div>
+        <div class="toolbar-row">
+          <input type="text" id="assetSearch" placeholder="🔍 Asset code / serial number / brand / model / employee name or code..." aria-label="Search assets" maxlength="100" data-input="renderAssetsTable">
+          <select id="assetFilterType" data-change="renderAssetsTable" aria-label="Asset type"><option value="">All Types</option></select>
+          <select id="assetFilterStatus" data-change="renderAssetsTable" aria-label="Status"><option value="">All Statuses</option><option>Available</option><option>Assigned</option><option>Recovered</option><option>Faulty</option><option>Retired</option></select>
+          <select id="assetFilterBrand" data-change="renderAssetsTable" aria-label="Brand"><option value="">All Brands</option></select>
+          <span style="font-size:12px;font-weight:700;color:var(--gray);">Showing <b id="assetShownCount">0</b></span>
+        </div>
+        <div class="asset-table-wrap">
+          <table>
+            <thead><tr><th style="width:30px;"></th><th>Asset Code / Serial</th><th>Type</th><th>Brand / Model</th><th>Specifications</th><th>Assigned To</th><th>Assigned At / By</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody id="assetTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-audit" class="hidden">
+        <h3 style="margin-bottom:5px; font-size: 20px; font-weight: 800;">🔐 Audit Logs</h3>
+        <p class="section-sub">Read-only record of sensitive operations. Entries cannot be edited or deleted from the application.</p>
+        <div class="toolbar-row">
+          <input type="text" id="auditSearch" placeholder="🔍 Search performer, target, action..." aria-label="Search audit log" maxlength="100" data-input="renderAuditLog">
+          <select id="auditActionFilter" aria-label="Action" data-change="renderAuditLog"><option value="">All Actions</option></select>
+          <button class="btn-outline" data-action="loadAuditLog">🔄 Refresh</button>
+          <span style="font-size:12px;font-weight:700;color:var(--gray);">Showing <b id="auditShownCount">0</b></span>
+        </div>
+        <div class="table-card">
+          <table>
+            <thead><tr><th>When</th><th>Performed By</th><th>Action</th><th>Target</th><th>Changes</th></tr></thead>
+            <tbody id="auditBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-emails" class="hidden">
+        <h3 style="margin-bottom:5px; font-size: 18px; font-weight: 700;">📬 Email Notification Log</h3>
+        <p class="section-sub">Click any row to view details</p>
+        <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+          <div class="stat-card"><div class="label">📧 Total Emails Sent</div><div class="value" id="emailStatTotal">0</div></div>
+          <div class="stat-card green"><div class="label">✅ Delivered</div><div class="value" id="emailStatDelivered">0</div></div>
+          <div class="stat-card" style="border-left-color: var(--purple);"><div class="label">👨‍💻 Assignment Mails</div><div class="value" id="emailStatAssignment">0</div></div>
+        </div>
+        <input type="text" id="emailSearch" placeholder="🔍 Search..." aria-label="Search emails" maxlength="100" style="margin-bottom: 18px; max-width: 400px;" data-input="renderEmailLog">
+        <div id="emailLogList"></div>
+      </div>
+
+            <div id="tab-sla" class="hidden">
+        <div class="flex between center" style="margin-bottom:14px; gap:10px; flex-wrap:wrap;">
+          <div>
+            <h3 style="font-size:22px; font-weight:800; margin-bottom:6px;">⏱️ SLA Policy <span class="sla-dirty" id="slaDirty"></span></h3>
+            <p class="section-sub" style="margin:0;">Set the time for each SLA category and decide which ticket type belongs to which SLA category.</p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-outline" data-action="slaReload">🔄 Reload</button>
+            <button class="btn-primary" data-action="saveSlaPolicy">💾 Save</button>
+          </div>
+        </div>
+        <div id="slaNote"></div>
+        <div id="slaBody"></div>
+      </div>
+
+      <div id="tab-customization" class="hidden">
+        <div style="margin-bottom: 22px;"><h3 style="font-size: 22px; font-weight: 800; margin-bottom: 6px;">🎨 Customization</h3></div>
+        <div class="custom-grid">
+          <div class="custom-section">
+            <h4>🏢 Application Branding</h4>
+            <div class="form-group"><label for="custAppName">Application Name</label><input type="text" id="custAppName" maxlength="40"></div>
+            <div class="form-group"><label for="custCompany">Company / Subtitle</label><input type="text" id="custCompany" maxlength="60"></div>
+            <div class="form-group"><label for="custTagline">Tagline</label><textarea id="custTagline" rows="2" maxlength="180"></textarea></div>
+            <div class="form-group"><label for="custLogoFile">Logo (PNG / JPG / WEBP / GIF, max 200KB)</label><input type="file" id="custLogoFile" accept="image/png,image/jpeg,image/webp,image/gif" data-change="onLogoSelected"><div class="logo-preview-wrap"><img id="custLogoPreview" alt="Logo preview"><button class="btn-outline btn-sm" type="button" data-action="resetLogoPreview">Reset Logo</button></div></div>
+          </div>
+          <div class="custom-section">
+            <h4>🌓 Theme &amp; Accent</h4>
+            <div class="form-group"><label for="custTheme">Default Theme</label><select id="custTheme"><option value="light">☀️ Light</option><option value="dark">🌙 Dark</option></select></div>
+            <div class="form-group"><label for="custAccent">Accent Color</label><div class="color-row"><input type="color" id="custAccent" value="#2563eb" data-input="syncColor"><input type="text" id="custAccentHex" maxlength="7" aria-label="Accent hex" data-input="syncColor"></div></div>
+            <div class="form-group"><label for="custAccent2">Secondary Accent</label><div class="color-row"><input type="color" id="custAccent2" value="#7c3aed" data-input="syncColor"><input type="text" id="custAccent2Hex" maxlength="7" aria-label="Secondary accent hex" data-input="syncColor"></div></div>
+          </div>
+          <div class="custom-section">
+            <h4>📊 Dashboard Preferences</h4>
+            <div class="toggle-row"><label for="custShowStats">Show stat cards</label><input type="checkbox" id="custShowStats" checked></div>
+            <div class="toggle-row"><label for="custShowChart">Show Ticket Trend chart</label><input type="checkbox" id="custShowChart" checked></div>
+          </div>
+          <div class="custom-section">
+            <h4>🔐 Login Screen</h4>
+            <div class="toggle-row"><label for="custLoginBranding">Show left-side branding panel</label><input type="checkbox" id="custLoginBranding" checked></div>
+                        <div class="form-group" style="margin-top:14px;">
+              <label for="custBgFile">Login background image (PNG / JPG / WEBP / GIF, max 250KB)</label>
+              <input type="file" id="custBgFile" accept="image/png,image/jpeg,image/webp,image/gif" data-change="onBgSelected">
+              <div class="logo-preview-wrap"><img id="custBgPreview" alt="Login background preview" class="hidden"><button class="btn-outline btn-sm" type="button" data-action="resetBgPreview">Reset to default</button></div>
+            </div>
+            <div class="form-group">
+              <label for="custBgOpacity">Background transparency (visibility)</label>
+              <div class="bg-opacity-row"><input type="range" id="custBgOpacity" min="0" max="100" step="1" value="10" data-input="onBgOpacityInput"><b id="custBgOpacityVal">10%</b></div>
+              <div class="hint-route">Lower value = more transparent. Takes effect on the login screen after saving.</div>
+            </div>
+          </div>
+        </div>
+        <div class="custom-actions">
+          <button class="btn-outline" data-action="resetCustomization">↺ Reset</button>
+          <button class="btn-outline" data-action="previewCustomization">👁️ Preview</button>
+          <button class="btn-primary" data-action="saveCustomization">💾 Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= AI SUPPORT ASSISTANT ================= -->
+  <div id="chatWindow" class="ab-panel hidden" role="dialog" aria-label="Akshaydeep, AI Support Assistant">
+    <div class="ab-head">
+      <div class="ab-av-wrap"><svg class="ab-av" viewBox="0 0 120 120" aria-hidden="true"><use href="#boyAvatar"/></svg><span class="ab-dot" aria-hidden="true"></span></div>
+      <div class="ab-head-text"><div class="ab-name">Akshaydeep</div><div class="ab-sub">AI Support Assistant · <span id="chatStatus">Online</span></div></div>
+      <button type="button" class="ab-iconbtn" data-action="minimizeChat" aria-label="Minimize chat">&minus;</button>
+      <button type="button" class="ab-iconbtn" data-action="closeChat" aria-label="Close chat">&times;</button>
+    </div>
+    <div class="ab-log" id="chatLog" aria-live="polite"></div>
+    <form class="ab-form" id="chatForm" autocomplete="off">
+      <input type="text" id="chatInput" placeholder="Describe your issue..." maxlength="500" aria-label="Message">
+      <button type="submit" class="ab-send" id="chatSend" aria-label="Send message"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 22 12 3.4 3.6v6.6L16 12 3.4 13.8z"/></svg></button>
+    </form>
+  </div>
+
+  <!-- ================= TICKET DETAIL (shared by all roles) ================= -->
+  <div id="ticketModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tdTitle">
+    <div class="modal xwide">
+      <div class="td-head">
+        <div>
+          <h2 id="tdTitle">Ticket</h2>
+          <div class="td-sub" id="tdSub"></div>
+          <div class="td-badges" id="tdBadges"></div>
+        </div>
+        <button class="btn-outline" data-action="closeOverlay" data-arg="ticketModal" aria-label="Close">✕</button>
+      </div>
+      <div id="tdLoading" class="empty hidden">Loading ticket…</div>
+      <div id="tdContent">
+        <div class="td-grid" id="tdGrid"></div>
+        <div class="td-desc" id="tdDesc"></div>
+        <div id="tdResolution"></div>
+        <div class="td-actions" id="tdActions"></div>
+        <div id="tdActionForm"></div>
+        <div class="sub-tabs" id="tdSubTabs">
+          <button class="active" data-action="setTdTab" data-arg="timeline">🕒 Activity Timeline</button>
+          <button data-action="setTdTab" data-arg="assignments" data-staff-only="1">🔁 Assignment History</button>
+          <button data-action="setTdTab" data-arg="escalations" data-staff-only="1">🚩 Escalation History</button>
+        </div>
+        <div id="tdTabBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= USER FORM ================= -->
+  <!-- ================= MY PROFILE ================= -->
+  <div id="profileModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pfTitle">
+    <div class="modal" style="width:760px;">
+      <div class="flex between center" style="margin-bottom: 16px;">
+        <h2 id="pfTitle">My Profile</h2>
+        <button type="button" class="btn-outline" data-action="closeOverlay" data-arg="profileModal" aria-label="Close">✕</button>
+      </div>
+      <div class="pf-head">
+        <div class="avatar pf-avatar" id="profileAvatar" aria-hidden="true"></div>
+        <div class="pf-head-text">
+          <b id="pfHeadName"></b><span id="pfHeadSub" class="muted"></span>
+          <div class="pf-photo-actions">
+            <button type="button" class="btn-outline btn-sm" data-action="pickFile" data-arg="pfPhotoFile">📷 Change photo</button>
+            <button type="button" class="btn-outline btn-sm" data-action="removeAvatar">Remove</button>
+            <input type="file" id="pfPhotoFile" name="pfPhotoFile" class="hidden" accept="image/png,image/jpeg,image/webp,image/gif" data-change="onAvatarSelected">
+          </div>
+          <small class="muted">PNG, JPG, WEBP or GIF. It is cropped to a square and resized automatically.</small>
+        </div>
+      </div>
+      <form id="profileForm" novalidate autocomplete="off">
+        <div class="form-grid-2">
+          <div class="form-group"><label for="pfCode">Employee Code</label><input type="text" id="pfCode" name="pfCode" readonly></div>
+          <div class="form-group"><label for="pfRole">Role</label><input type="text" id="pfRole" name="pfRole" readonly></div>
+          <div class="form-group"><label for="pfEmail">Email (managed by admin)</label><input type="text" id="pfEmail" name="pfEmail" readonly></div>
+          <div class="form-group"><label for="pfName">Full Name <span class="req">*</span></label><input type="text" id="pfName" name="pfName" maxlength="80"></div>
+          <div class="form-group"><label for="pfPhone">Phone</label><input type="text" id="pfPhone" name="pfPhone" maxlength="30" inputmode="tel"></div>
+          <div class="form-group"><label for="pfDesignation">Designation</label><input type="text" id="pfDesignation" name="pfDesignation" maxlength="60"></div>
+          <div class="form-group"><label for="pfDepartment">Department</label><input type="text" id="pfDepartment" name="pfDepartment" maxlength="60"></div>
+          <div class="form-group"><label for="pfLocation">Office Location</label><select id="pfLocation" name="pfLocation"><option value="">-- Select --</option><option>Noida Head Office</option><option>Mundka</option><option>Naraina</option><option>Remote</option></select></div>
+        </div>
+        <div class="add-user-actions"><button type="submit" class="btn-add" id="pfSaveBtn">Save Profile</button></div>
+      </form>
+      <hr class="pf-sep">
+      <form id="pwForm" novalidate autocomplete="off">
+        <h3 class="pf-h3">🔒 Change Password</h3>
+        <div class="info-note blue hidden" id="pfForcedNote">You are using a temporary password. Please choose your own password to continue.</div>
+        <div class="form-grid-2">
+          <div class="form-group"><label for="pwCurrent">Current Password</label><input type="password" id="pwCurrent" name="pwCurrent" maxlength="128" autocomplete="current-password"></div>
+          <div class="form-group"></div>
+          <div class="form-group"><label for="pwNew">New Password</label><input type="password" id="pwNew" name="pwNew" maxlength="128" autocomplete="new-password" placeholder="Min 8 chars, letters + numbers"></div>
+          <div class="form-group"><label for="pwConfirm">Confirm New Password</label><input type="password" id="pwConfirm" name="pwConfirm" maxlength="128" autocomplete="new-password"></div>
+        </div>
+        <div class="add-user-actions">
+          <button type="button" class="btn-outline hidden" id="pfLogoutBtn" data-action="logout">Log out</button>
+          <button type="submit" class="btn-add" id="pwSaveBtn">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= ADMIN: TEMPORARY PASSWORD ================= -->
+  <div id="resetPwModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="resetPwTitle">
+    <div class="modal" style="width:480px;">
+      <div class="flex between center" style="margin-bottom: 12px;">
+        <h2 id="resetPwTitle">Temporary password</h2>
+        <button type="button" class="btn-outline" data-action="closeOverlay" data-arg="resetPwModal" aria-label="Close">✕</button>
+      </div>
+      <p>New temporary password for <b id="resetPwUser"></b>:</p>
+      <div class="temp-pw" id="resetPwValue"></div>
+      <div class="info-note blue">Shown only once. Share it securely. The user has been signed out everywhere and must choose a new password at the next login.</div>
+      <div class="add-user-actions">
+        <button type="button" class="btn-outline" data-action="copyTempPassword">📋 Copy</button>
+        <button type="button" class="btn-add" data-action="closeOverlay" data-arg="resetPwModal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="userFormModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="userFormTitle">
+    <form class="modal" id="userForm" novalidate autocomplete="off" style="width:760px;">
+      <div class="flex between center" style="margin-bottom: 20px;">
+        <h2 id="userFormTitle">Add New User</h2>
+        <button type="button" class="btn-outline" data-action="closeOverlay" data-arg="userFormModal" aria-label="Close">✕</button>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group"><label for="ufCode">Employee Code <span class="req">*</span></label><input type="text" id="ufCode" maxlength="32" placeholder="e.g. EMP102"></div>
+        <div class="form-group"><label for="ufName">Full Name <span class="req">*</span></label><input type="text" id="ufName" maxlength="80"></div>
+        <div class="form-group"><label for="ufEmail">Email <span class="req">*</span></label><input type="email" id="ufEmail" maxlength="254"></div>
+        <div class="form-group" id="ufPasswordGroup"><label for="ufPassword">Temporary Password <span class="req">*</span></label><input type="password" id="ufPassword" maxlength="128" autocomplete="new-password" placeholder="Min 8 chars, letters + numbers"></div>
+        <div class="form-group"><label for="ufRole">Role <span class="req">*</span></label><select id="ufRole" data-change="onUserRoleChange"><option value="user">User (Employee)</option><option value="engineer">Engineer</option><option value="admin">Admin</option></select></div>
+        <div class="form-group" id="ufTeamGroup"><label for="ufTeam">Team <span class="req" id="ufTeamReq">*</span></label><select id="ufTeam"></select></div>
+        <div class="form-group hidden" id="ufAdminTypeGroup"><label for="ufAdminType">Admin Type <span class="req">*</span></label><select id="ufAdminType"><option value="">-- Select --</option><option value="operations_inventory_admin">Operations &amp; Inventory Admin</option><option value="soc_noc_admin">SOC &amp; NOC Admin</option></select></div>
+        <div class="form-group"><label for="ufDesignation">Designation</label><input type="text" id="ufDesignation" maxlength="60"></div>
+        <div class="form-group"><label for="ufDepartment">Department</label><input type="text" id="ufDepartment" maxlength="60"></div>
+        <div class="form-group"><label for="ufManager">Reporting Manager (Employee Code)</label><input type="text" id="ufManager" maxlength="32"></div>
+        <div class="form-group"><label for="ufLocation">Office Location</label><select id="ufLocation"><option value="">-- Select --</option><option>Noida Head Office</option><option>Mundka</option><option>Naraina</option><option>Remote</option></select></div>
+      </div>
+      <div class="info-note blue" id="ufRoleNote"></div>
+      <div class="add-user-actions">
+        <button type="button" class="btn-outline" data-action="closeOverlay" data-arg="userFormModal">Cancel</button>
+        <button type="submit" class="btn-add" id="ufSaveBtn">Save User</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= ASSET FORM ================= -->
+  <div id="assetFormModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="assetFormTitle">
+    <form class="modal" id="assetForm" novalidate autocomplete="off">
+      <div class="flex between center" style="margin-bottom: 20px;">
+        <h2 id="assetFormTitle">Add New Asset</h2>
+        <button type="button" class="btn-outline" data-action="closeOverlay" data-arg="assetFormModal" aria-label="Close">✕</button>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-group"><label for="afCode">Asset Code <span class="req">*</span></label><input type="text" id="afCode" maxlength="40" placeholder="e.g. AST-0101"></div>
+        <div class="form-group"><label for="afSerial">Serial Number <span class="req">*</span></label><input type="text" id="afSerial" maxlength="60"></div>
+        <div class="form-group"><label for="afType">Asset Type <span class="req">*</span></label><select id="afType"></select></div>
+        <div class="form-group"><label for="afBrand">Brand <span class="req">*</span></label><input type="text" id="afBrand" maxlength="40"></div>
+        <div class="form-group"><label for="afModel">Model <span class="req">*</span></label><input type="text" id="afModel" maxlength="60"></div>
+        <div class="form-group hidden" id="afStatusGroup"><label for="afStatus">Status</label><select id="afStatus"><option>Available</option><option>Recovered</option><option>Faulty</option><option>Retired</option></select></div>
+      </div>
+      <div class="form-group"><label for="afSpecs">Specifications</label><textarea id="afSpecs" rows="2" maxlength="300" placeholder="e.g. i5 / 16GB / 512GB SSD"></textarea></div>
+      <div class="add-user-actions">
+        <button type="button" class="btn-outline" data-action="closeOverlay" data-arg="assetFormModal">Cancel</button>
+        <button type="submit" class="btn-add" id="afSaveBtn">Save Asset</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= ASSET ACTION (assign / transfer / recover) ================= -->
+  <div id="assetActionModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="aaTitle">
+    <form class="modal" id="assetActionForm" novalidate autocomplete="off">
+      <div class="flex between center" style="margin-bottom: 16px;">
+        <h2 id="aaTitle">Assign Asset</h2>
+        <button type="button" class="btn-outline" data-action="closeOverlay" data-arg="assetActionModal" aria-label="Close">✕</button>
+      </div>
+      <div class="info-note blue" id="aaAssetInfo"></div>
+      <div id="aaPickerGroup" class="form-group">
+        <label for="aaEmpSearch">Employee <span class="req">*</span></label>
+        <input type="text" id="aaEmpSearch" placeholder="Search by name, employee code or email" maxlength="80" data-input="renderEmployeePicker">
+        <div class="picker-results" id="aaEmpResults"></div>
+        <div class="hint-route" id="aaSelected">No employee selected</div>
+      </div>
+      <div id="aaConditionGroup" class="form-group hidden">
+        <label for="aaCondition">Condition after recovery <span class="req">*</span></label>
+        <select id="aaCondition"><option value="Recovered">Good — keep as Recovered (ready to reassign)</option><option value="Available">Good — mark Available</option><option value="Faulty">Faulty — needs repair</option></select>
+      </div>
+      <div class="form-group"><label for="aaRemarks">Remarks <span class="req" id="aaRemarksReq">*</span></label><textarea id="aaRemarks" rows="2" maxlength="300"></textarea></div>
+      <div class="add-user-actions">
+        <button type="button" class="btn-outline" data-action="closeOverlay" data-arg="assetActionModal">Cancel</button>
+        <button type="submit" class="btn-add" id="aaSaveBtn">Confirm</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= REASON PROMPT (deactivate etc.) ================= -->
+  <div id="reasonModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="reasonTitle">
+    <form class="modal" id="reasonForm" novalidate style="width:520px;">
+      <h2 id="reasonTitle" style="margin-bottom:12px;">Reason</h2>
+      <p class="muted" id="reasonText" style="font-size:13px; margin-bottom:12px;"></p>
+      <div class="form-group"><label for="reasonInput">Reason <span class="req">*</span></label><textarea id="reasonInput" rows="3" maxlength="300"></textarea></div>
+      <div class="add-user-actions">
+        <button type="button" class="btn-outline" data-action="closeOverlay" data-arg="reasonModal">Cancel</button>
+        <button type="submit" class="btn-danger" id="reasonSaveBtn">Confirm</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="statListModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="statListTitle">
+    <div class="modal xwide">
+      <div class="flex between center" style="margin-bottom:16px;"><h2 id="statListTitle" style="margin:0;">List</h2><button class="btn-outline" data-action="closeOverlay" data-arg="statListModal" aria-label="Close">✕</button></div>
+      <div class="toolbar-row">
+        <input type="text" id="statListSearch" placeholder="🔍 Search..." aria-label="Search list" maxlength="100" data-input="statListSearch">
+        <span style="font-size:12px;font-weight:700;color:var(--gray);">Total <b id="statListTotal">0</b></span>
+      </div>
+      <div class="table-card" style="box-shadow:none;border:1px solid var(--border-color);"><table><thead id="statListHead"></thead><tbody id="statListBody"></tbody></table></div>
+      <div class="flex between center" style="margin-top:12px;gap:10px;flex-wrap:wrap;">
+        <span class="muted" id="statListPageInfo"></span>
+        <div style="display:flex;gap:8px;"><button class="btn-outline btn-sm" data-action="statListPage" data-arg="prev">← Prev</button><button class="btn-outline btn-sm" data-action="statListPage" data-arg="next">Next →</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="infoModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="infoModalTitle">
+    <div class="modal">
+      <div class="flex between center" style="margin-bottom: 20px;"><h2 id="infoModalTitle">Details</h2><button class="btn-outline" data-action="closeOverlay" data-arg="infoModal" aria-label="Close">✕</button></div>
+      <div id="infoModalBody"></div>
+    </div>
+  </div>
+
+  <div id="greetOverlay" class="greet-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="greetTitle">
+    <div class="greet-box">
+      <div class="emoji">🎉</div>
+      <h2 id="greetTitle">Ticket Raised Successfully!</h2>
+      <p>Your ticket has been submitted to our IT Team.</p>
+      <div class="ticket-id" id="greetTicketId"></div>
+      <p style="font-size:13px; color:var(--gray);" id="greetTeam"></p>
+      <p style="font-size:13px; color:var(--gray);">You can track its status in <b>My Tickets</b>.</p>
+      <div class="thanks">⚡ Our engineers will reach out to you soon.</div>
+      <button class="btn-primary" style="margin-top:20px; padding:10px 28px;" data-action="closeGreet">Okay, Got it!</button>
+    </div>
+  </div>
+
+<script src="app.js"></script>
+<script src="redesign.js"></script>
+</body>
+</html>
