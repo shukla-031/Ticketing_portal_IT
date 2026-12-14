@@ -53,13 +53,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE innovatiview_migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO innovatiview_app;
 ```
 
-## Environment variables (see `.env.example`)
-```
-DATABASE_URL=postgresql+asyncpg://innovatiview_app:CHANGE_ME@localhost:5432/innovatiview_helpdesk
-MIGRATOR_DATABASE_URL=postgresql://innovatiview_migrator:CHANGE_ME@localhost:5432/innovatiview_helpdesk
-```
-Never commit real credentials. Use your platform's secret store in production.
-
 ## Migrations
 `schema.sql` is the canonical **baseline**. Future changes should be added as
 versioned files under `migrations/versions/` and mirrored into Alembic.
