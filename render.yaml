@@ -1,0 +1,33 @@
+databases:
+  - name: helpdesk-db
+    plan: free            # free plan ki limits Render ke pricing page par check kar lena
+    region: singapore
+
+services:
+  # ---------- Backend (FastAPI) ----------
+  - type: web
+    name: helpdesk-api
+    runtime: python
+    region: singapore
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: helpdesk-db
+          property: connectionString
+      - key: HELPDESK_ENV
+        value: production
+      - key: HELPDESK_ADMIN_PASSWORD
+        sync: false        # Render setup ke time aapse poochega
+      - key: HELPDESK_CORS_ORIGINS
+        sync: false        # frontend ka URL, Render poochega
+
+  # ---------- Frontend (static) ----------
+  - type: web
+    name: helpdesk-web
+    runtime: static
+    buildCommand: echo "no build"
+    staticPublishPath: ./frontend     # jis folder mein HTML, app.js, redesign.css, redesign.js hain
