@@ -14,10 +14,10 @@
   - In production also send these as real HTTP headers from your server, plus
     frame-ancestors 'none' (clickjacking), which browsers ignore inside a meta tag.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;self&#x27;; script-src &#x27;self&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; img-src &#x27;self&#x27; data:; connect-src &#x27;self&#x27; http://127.0.0.1:8000 http://localhost:8000; font-src &#x27;self&#x27;; object-src &#x27;none&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;; frame-src &#x27;none&#x27;; worker-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;self&#x27;; script-src &#x27;self&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27;; img-src &#x27;self&#x27; data:; connect-src &#x27;self&#x27; https://ticketing-portal-it-0-1.onrender.com; font-src &#x27;self&#x27;; object-src &#x27;none&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;; frame-src &#x27;none&#x27;; worker-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <!-- API location. Not a secret. Leave empty ("") when the backend serves this page from the same origin. Use https:// in production. -->
-<meta name="api-base-url" content="http://127.0.0.1:8000">
+<meta name="api-base-url" content="https://ticketing-portal-it-0-1.onrender.com">
 <title>Innovatiview - Helpdesk</title>
 <style>
   :root {
