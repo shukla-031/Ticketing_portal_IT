@@ -512,7 +512,19 @@
       clearTimeout(timers[name]);
       timers[name] = setTimeout(() => handlers[name](e), e.target.type === 'text' ? 150 : 0);
     });
-    $('loginForm').addEventListener('submit', (e) => { e.preventDefault(); handleLogin(); });
+    // Login button: direct click handler
+$('loginBtn').addEventListener('click', (e) => {
+  e.preventDefault();
+  handleLogin();
+});
+
+// Allow Enter key to submit login
+$('loginForm').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    handleLogin();
+  }
+});
     $('forgotForm').addEventListener('submit', (e) => { e.preventDefault(); submitForgot(); });
     $('userForm').addEventListener('submit', (e) => { e.preventDefault(); saveUser(); });
     $('assetForm').addEventListener('submit', (e) => { e.preventDefault(); saveAsset(); });
@@ -2113,6 +2125,7 @@
     setText('emailStatAssignment', state.emailLog.filter((m) => /assign/i.test(str(m.type))).length);
     renderEmailLog();
   }
+}
   function renderEmailLog() {
     const q = $('emailSearch').value.trim().toLowerCase();
     const list = state.emailLog.map((m, idx) => ({ m, idx })).filter(({ m }) => !q || [m.to, m.subject, m.type, m.ticket_id].some((v) => str(v).toLowerCase().includes(q)));
